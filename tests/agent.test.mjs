@@ -282,3 +282,98 @@ test('a failed manifest publication restores changed sources and removes a new f
   assert.deepEqual(readdirSync(dir).sort(), ['pages', 'project.json', 'tokens'])
   assert.deepEqual(loadProject(dir).warnings, [])
 })
+
+test('compact reads and scoped patches preserve source, reject ambiguity, and validate the whole batch', async (t) => {
+  const { root, cli } = workspace(t)
+  const call = await connect(t, root)
+  const directory = 'small'
+  const html =
+    '<!doctype html>\n<main data-page="home"><h1 id="heading" class="title" style="color:red;padding:0">原文</h1><span>重复</span><span>重复</span></main>'
+  cli(['init', directory, '--html', html])
+  const inspect = (opts) =>
+    call('project_inspect', { directory, page: 'home', ...opts }).then((r) => r.structuredContent)
+  assert.deepEqual(cli(['inspect', directory, '--query', '首页']).boards, [{ id: 'home', name: '首页' }])
+  const compact = await inspect({ compact: true })
+  assert.equal(compact.boards[0].source, undefined)
+  assert.equal((await inspect({ selector: '#heading' })).text, '原文')
+  const patches = [
+    {
+      selector: '.title',
+      text: 'A < B & C',
+      attrs: { title: '"test"', class: null },
+      style: { color: 'blue', padding: null },
+    },
+    { find: '</main>', replace: '<footer>费用 $&</footer></main>' },
+  ]
+  const result = await call('page_update', { directory, id: 'home', patches })
+  assert.deepEqual(result.structuredContent, { ok: true, page: 'home' })
+  const target = cli(['inspect', directory, '--page', 'home', '--selector', '[id=heading]'])
+  assert.equal(target.text, 'A < B & C')
+  assert.equal(target.attrs.title, '"test"')
+  assert.equal(target.attrs.class, undefined)
+  assert.match(target.attrs.style, /color:blue/)
+  assert.doesNotMatch(target.attrs.style, /padding/)
+  const before = (await inspect({})).boards[0].source
+  assert.ok(before.includes('费用 $&'))
+  assert.ok(before.startsWith('<!doctype html>\n'))
+  for (const bad of [
+    { find: '重复', replace: 'x' },
+    { selector: 'span', text: 'x' },
+    { selector: 'main', text: 'x' },
+    { selector: 'main', attrs: { 'data-page': 'wrong' } },
+    { find: 'absent', replace: '' },
+  ]) {
+    await call(
+      'page_update',
+      { directory, id: 'home', patches: [{ selector: 'h1', text: 'not saved' }, bad] },
+      true,
+    )
+    assert.equal((await inspect({})).boards[0].source, before)
+  }
+})
+
+test('local clones share components and theme and keep links, without sending the original page', async (t) => {
+  const { root, cli } = workspace(t)
+  const call = await connect(t, root)
+  const directory = 'shared'
+  cli(['init', directory])
+  cli(['shared', directory, '--component', 'card', '--create', '<b>共享</b>'])
+  cli([
+    'page',
+    'update',
+    directory,
+    '--id',
+    'home',
+    '--patches',
+    JSON.stringify([{ find: '</main>', replace: '<template data-component="card"></template></main>' }]),
+  ])
+  const flow = { related: ['home'] }
+  await call('page_update', { directory, id: 'home', flow })
+  await call('page_add', { directory, id: 'copy', clone: 'home' })
+  const copy = cli(['inspect', directory, '--page', 'copy']).boards[0]
+  assert.match(copy.source, /data-page="copy"/)
+  assert.deepEqual(copy.flow.related, ['home'])
+  const shared = (args, fail = false) =>
+    call('shared_update', { directory, ...args }, fail).then((r) => r.structuredContent)
+  assert.deepEqual(
+    (await shared({ component: 'card', patches: [{ selector: 'b', text: '更新' }] })).affected,
+    ['home', 'copy'],
+  )
+  await shared({ component: 'card', create: '<b>不覆盖</b>' }, true)
+  await shared(
+    {
+      component: 'card',
+      patches: [{ find: '更新', replace: '<template data-component="card"></template>' }],
+    },
+    true,
+  )
+  assert.equal(cli(['inspect', directory, '--component', 'card', '--selector', 'b']).text, '更新')
+  await shared({ component: '../outside', create: 'bad' }, true)
+  assert.deepEqual((await shared({ theme: { '--accent': '#abcdef' } })).affected, ['home', 'copy'])
+  cli(['shared', directory, '--theme', '{"--gutter":"20px"}'])
+  const theme = cli(['inspect', directory, '--theme']).source
+  assert.match(theme, /#abcdef/)
+  assert.match(theme, /20px/)
+  await shared({ theme: { '--invalid': 'red; color:blue' } }, true)
+  assert.equal(cli(['inspect', directory, '--theme']).source, theme)
+})

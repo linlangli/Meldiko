@@ -108,7 +108,7 @@ test('plugin connects to stdio, shares a single Skill, preserves settings and up
   assert.doesNotMatch(log, /added \d+ packages|\.bak|\x1b\[|\r(?!\n)/)
   assert.match(log, /截图浏览器可用/)
   assert.equal(existsSync(join(current, 'node_modules/typescript')), false)
-  assert.match(log, /MCP 已连接，发现 8 个工具/)
+  assert.match(log, /MCP 已连接，发现 9 个工具/)
   const root = join(home, '设计 文件')
   assert.ok(existsSync(root))
   assert.equal(realpathSync(join(home, '.agents/skills/meldiko')), skill)

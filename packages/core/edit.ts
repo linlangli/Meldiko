@@ -1,4 +1,4 @@
-import { basename, dirname, join, resolve } from 'node:path'
+import { posix, basename, dirname, join, resolve } from 'node:path'
 import {
   lstatSync,
   mkdirSync,
@@ -14,6 +14,7 @@ import {
 import { check, outputPath, ProjectFiles } from './files.ts'
 import { readProject } from './project.ts'
 import { manifest, id, type Project, type Flow, type Page } from './schema.ts'
+import { patchSource, declarations, type Patches } from './patch.ts'
 import { starter, theme } from './starter.ts'
 
 type Placement = { section?: string; sectionName?: string; group?: string; groupName?: string }
@@ -31,6 +32,7 @@ type Edit = {
   name?: string
   note?: string
   html?: string
+  patches?: Patches
   flow?: Partial<Flow>
 }
 type Change = { file: string; text: string; create?: boolean }
@@ -171,6 +173,7 @@ function edit(directory: string, options: Edit & Placement, adding: boolean) {
   const project: Project = JSON.parse(files.read(manifestFile).toString())
   const original = JSON.stringify(project)
   const changes: Change[] = []
+  check(!options.patches || options.html === undefined, options.id, 'patches 与 html 互斥')
   let page = project.pages.find((p) => p.id === options.id)
   if (adding) {
     check(!page, options.id, '画板 ID 已存在')
@@ -181,20 +184,23 @@ function edit(directory: string, options: Edit & Placement, adding: boolean) {
     check(page, options.id, '画板不存在')
     check(page.kind === 'html', options.id, '仅支持修改 HTML 画板')
     check(
-      [options.html, options.name, options.note, options.flow].some((v) => v !== undefined),
+      [options.html, options.name, options.note, options.flow, options.patches].some((v) => v !== undefined),
       options.id,
       '请提供要修改的内容',
     )
   }
   if (options.name !== undefined) page.name = options.name
   if (options.note !== undefined) page.note = options.note
-  if (adding || options.html !== undefined) {
+  if (adding || options.html !== undefined || options.patches) {
     check(
       adding || project.pages.filter((p) => p.src === page.src).length === 1,
       page.src,
       '多个画板共享源文件',
     )
-    changes.push({ file: page.src, text: options.html ?? starter(project, page), create: adding })
+    const text = options.patches
+      ? patchSource(files.read(page.src).toString(), options.patches)
+      : (options.html ?? starter(project, page))
+    changes.push({ file: page.src, text, create: adding })
   }
   if (options.flow || (adding && project.flows)) {
     const file = project.flows ?? 'flows.json'
@@ -207,10 +213,59 @@ function edit(directory: string, options: Edit & Placement, adding: boolean) {
   return publish(files.root, changes)
 }
 
-export function addPage(directory: string, options: Edit & Placement) {
+export function addPage(directory: string, options: Edit & Placement & { clone?: string }) {
+  if (options.clone) {
+    check(options.html === undefined, options.id, 'clone 与 html 互斥')
+    const files = new ProjectFiles(directory)
+    const project = files.json('project.json', manifest)
+    const original = project.pages.find((p) => p.id === options.clone)
+    check(original?.kind === 'html', options.clone, '找不到 HTML 画板')
+    const group = project.sections.flatMap((s) => s.groups).find((g) => g.pages.includes(original.id))
+    const placement = options.group || options.section ? options : { ...options, group: group?.id }
+    const dest = place(project, placement, options.id)
+    check(posix.dirname(dest) === posix.dirname(original.src), original.src, '克隆需保留源目录以维持相对路径')
+    const html = patchSource(files.read(original.src).toString(), [
+      { selector: 'main', attrs: { 'data-page': options.id } },
+    ])
+    const flow = project.flows ? JSON.parse(files.read(project.flows).toString())[original.id] : undefined
+    return edit(
+      directory,
+      { ...placement, html, flow: flow ? { ...flow, ...options.flow } : options.flow },
+      true,
+    )
+  }
   return edit(directory, options, true)
 }
 
 export function updatePage(directory: string, options: Edit) {
   return edit(directory, options, false)
+}
+
+export function updateShared(
+  directory: string,
+  options: { component?: string; create?: string; patches?: Patches; theme?: Record<string, string | null> },
+) {
+  const files = new ProjectFiles(directory)
+  const project = files.json('project.json', manifest)
+  const { component, create, patches, theme } = options
+  let change: Change
+  if (theme) {
+    check(!component && !create && !patches && project.tokens, 'theme', '需要项目主题，不能与组件参数混用')
+    change = { file: project.tokens, text: declarations(files.read(project.tokens).toString(), theme, true) }
+  } else {
+    check(
+      component && id.safeParse(component).success && Boolean(create) !== Boolean(patches),
+      'component',
+      '指定组件和 create 或 patches',
+    )
+    const file = 'components/' + component + '.html'
+    change = create
+      ? { file, text: create, create: true }
+      : { file, text: patchSource(files.read(file).toString(), patches!, true) }
+  }
+  const bundle = publish(directory, [change])
+  const affected = Object.keys(bundle.dependencies).filter((key) =>
+    bundle.dependencies[key].includes(change.file),
+  )
+  return { ok: true, affected, ...(!affected.length ? { warning: '尚无画板引用此文件' } : {}) }
 }

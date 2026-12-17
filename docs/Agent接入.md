@@ -19,7 +19,7 @@ npx -y file:./meldiko-0.1.0.tgz install --client codex,claude --root "$HOME/设�
 
 `--client` 接受 `codex`、`claude`、`gemini`、用逗号分隔的组合或 `all`。`--dry-run` 只显示路径和计划，不修改客户端和插件目录。安装时默认显示四步进度，用户目录简写为 `~`。加上 `--verbose` 或 `-v` 可查看完整路径、备份文件名和详细安装日志。
 
-首次安装会按锁文件安装生产依赖，并实际截图验证已有 Playwright Chromium 或 Chrome。截图失败时自动下载 Chromium 并重试。请确保 npm 和浏览器下载源可访问。安装器验证 Skill 并启动临时 MCP 进程检查 8 个工具，成功后才启用插件和写入配置。
+首次安装会按锁文件安装生产依赖，并实际截图验证已有 Playwright Chromium 或 Chrome。截图失败时自动下载 Chromium 并重试。请确保 npm 和浏览器下载源可访问。安装器验证 Skill 并启动临时 MCP 进程检查 9 个工具，成功后才启用插件和写入配置。
 
 ### 让 Agent 根据业务项目生成设计稿
 
@@ -61,9 +61,10 @@ MCP 由客户端按需以标准输入输出（stdio）启动，不监听网络�
 | CLI | MCP 工具 | 输入与结果 |
 | --- | --- | --- |
 | `init` | `project_init` | `id`、`name` 为项目信息。可指定 `width`、`height`、`page`、`pageName` 和首屏 `html`。默认 390 × 844，首屏 ID 为 `home`。 |
-| `inspect` | `project_inspect` | 列出分类、画板、依赖与交互。指定 `page` 时只列出目标画板，HTML 页另含 `boards[0].source`。 |
-| `page add` | `page_add` | 必填画板 `id`。可传 `name`、`note`、`html` 和 `flow`。没有 HTML 时生成起始页。 |
-| `page update` | `page_update` | 必填已有 HTML 画板 `id`。只修改给出的 `name`、`note`、`html` 或 `flow`。名称是总览标题，正文和页面标题写在 HTML 里。 |
+| `inspect` | `project_inspect` | 优先用 `query` 搜画板或 `compact: true` 查简表。单独指定 `page` 时只列出目标画板，HTML 页另含 `boards[0].source`。 |
+| `page add` | `page_add` | 必填画板 `id`。可传 `name`、`note`、`html` 和 `flow`。传 `clone` 复用同目录源画板，否则未传 HTML 时生成起始页。 |
+| `page update` | `page_update` | 必填已有 HTML 画板 `id`。支持增量 `patches`，也可修改 `name`、`note`、`html` 或 `flow`。名称是总览标题，正文和页面标题写在 HTML 里。 |
+| `shared` | `shared_update` | 新建组件、局部修改共享片段或调整主题变量，返回受影响的画板 ID。 |
 | `validate` | `project_validate` | 检查清单、归属、引用、交互和组件，返回数量与 `warnings`。不会自动清理文件。 |
 | `preview` | `preview_open` | 重新导出并返回 `entry` 和 `url`。可选 `page` 或 `section`（分类或分组 ID）。`--open` 或 `open: true` 会在服务所在机器请求打开浏览器。启动失败时保留链接和入口，返回 `opened: false` 和提示。 |
 | `screenshot` | `screenshot_capture` | 必填 `page`。按当前源码渲染首屏，支持 `width`、`height` 和 `scale`（1 至 3）。返回文件位置和实际像素尺寸，MCP 另附 PNG 内容。 |
@@ -74,6 +75,25 @@ MCP 由客户端按需以标准输入输出（stdio）启动，不监听网络�
 - `html` 是完整文档，`flow` 是一张画板的交互对象。MCP 直接传字符串和对象。CLI 接受内联内容、本地文件路径，或用 `-` 读取标准输入。`flow` 中传入的数组整体替换，省略的字段保留。更改动作时同时提交 HTML 和交互。
 - 项目写入先校验候选版本，失败时保留已有设计。CLI 失败退出码为 1，操作错误通过 `ok: false` 与 `error` 说明。MCP 操作失败会标记 `isError`。项目文件与截图的写入范围限定在设计项目内。
 - 共享组件、样式、素材与脚本可用 Agent 的工作区文件工具修改。MCP 提供面向画板的操作，未开放任意文件读写。
+
+## 小改动只传差异
+
+以下示例分别展示按需查询和编辑。操作前将 `./walk` 换成自己的设计项目。
+
+```sh
+node packages/cli/meldiko.mjs inspect ./walk --query 首页
+node packages/cli/meldiko.mjs inspect ./walk --page home --selector h1
+node packages/cli/meldiko.mjs page update ./walk --id home --patches '[{"selector":"h1","text":"周末散步","style":{"color":"var(--accent)"}}]'
+node packages/cli/meldiko.mjs page add ./walk --id weekend --clone home
+node packages/cli/meldiko.mjs shared ./walk --component badge --create '<b>步行</b>'
+node packages/cli/meldiko.mjs shared ./walk --component badge --patches '[{"find":"步行","replace":"慢跑"}]'
+node packages/cli/meldiko.mjs shared ./walk --theme '{"--accent":"#5544db"}'
+```
+
+- MCP 使用同名参数，直接传 JSON 数组或对象。CLI 的 `--patches`、`--create` 和写入时的 `--theme` 也可读文件或标准输入。用 `inspect --theme` 或 `inspect --component badge` 查看共享源码和引用页，加 `--compact` 只看引用范围。用 `inspect --compact --page home` 查看单页依赖和交互。
+- 选择器只匹配当前源文件，支持单个标签、`#id`、`.class`、`[data-action=open]`。组件内部元素用组件 ID 定位。查询返回标签、属性和直接文本，各属性值与文本最多 200 个字符，截断时标记 `truncated`。不执行脚本或计算级联样式。
+- 每条补丁用 `find` 和 `replace` 精确替换唯一原文，或用 `selector` 和 `text`、`attrs`、`style` 修改纯文本、属性或内联样式。属性和样式使用键值对象，值为 `null` 时删除。可一次提交多条，依次匹配修改后的源码。缺失、歧义或最终校验失败时不写入。不要同时传 `patches` 和 `html`。改交互时同传 `flow`。
+- 克隆会保留相对资源引用和原有跳转目标，自动改写 main 的 data-page。新组件用 `<template data-component="badge"></template>` 引用，引用后才随页面校验。主题只修改唯一顶层 `:root` 下的 CSS 自定义变量。
 
 ## 从空目录到可交互设计稿
 

@@ -49,7 +49,7 @@ npm run --silent meldiko -- page add ./walk --id route --name 步行路线
 npm run --silent meldiko -- preview ./walk --page home
 ```
 
-在已有项目中，先用 `inspect` 查看画板依赖。只改发现页时编辑[画板源码](examples/sound-isle/pages/listen/discover.html)，全局换色时编辑[主题](examples/sound-isle/tokens/theme.css)。也可用 `page update` 同时提交 HTML 和交互。校验后截图检查布局，再导出完整目录。
+在已有项目中，使用 `inspect --compact` 查看画板简表，或用 `--page discover --selector h1` 仅读标题。小改动可以只传[局部补丁](docs/Agent接入.md#小改动只传差异)，相似页面可以直接克隆。只改发现页时编辑[画板源码](examples/sound-isle/pages/listen/discover.html)，全局换色时编辑[主题](examples/sound-isle/tokens/theme.css)。也可用 `page update` 同时提交 HTML 和交互。校验后截图检查布局，再导出完整目录。
 
 ```sh
 npm run --silent meldiko -- inspect examples/sound-isle --json
@@ -71,7 +71,7 @@ npm run check
 
 ## 开发进度
 
-通用 Viewer 已支持 HTML 与图片画板混排、共享组件、主题、导航搜索、跨页传值、滚动恢复、动效和离线导出。CLI 和 MCP 共用 8 个操作。Skill、MCP 服务和本地运行环境通过同一个插件安装。
+通用 Viewer 已支持 HTML 与图片画板混排、共享组件、主题、导航搜索、跨页传值、滚动恢复、动效和离线导出。CLI 和 MCP 共用 9 个操作。Skill、MCP 服务和本地运行环境通过同一个插件安装。
 
 - [Agent 生成 HTML 设计稿的文件规范](docs/HTML设计稿规范.md) 定义项目目录、画板源码、共享样式、交互绑定和交付检查，附两张画板的完整示例。
 - [系统设计](docs/系统设计.md) 说明用户、Agent、Viewer、Skill 和 MCP 的职责，以及从图片画板逐步迁移到 HTML 的计划。

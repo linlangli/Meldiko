@@ -12,6 +12,10 @@ import {
   loadProject,
   outputPath,
   updatePage,
+  updateShared,
+  patches,
+  inspectElement,
+  ProjectFiles,
   type Bundle,
 } from '@meldiko/core'
 import { exportProject, screenshot } from '@meldiko/viewer'
@@ -48,9 +52,29 @@ const init = project.extend({
   pageName: name.optional(),
   html,
 })
-const add = project.extend({ ...pageInput, ...placement })
-const update = project.extend(pageInput)
-const inspect = project.extend({ page: page.optional().describe('指定时仅列出该页，并附 HTML 源码') })
+const add = project.extend({
+  ...pageInput,
+  ...placement,
+  clone: id.optional().describe('同目录复制 HTML 画板及交互，填源 ID'),
+})
+const edits = patches
+  .optional()
+  .describe('按顺序唯一匹配。find+replace 或 selector 配 text/attrs/style，null 删除属性')
+const update = project.extend({ ...pageInput, patches: edits })
+const shared = project.extend({
+  component: id.optional(),
+  create: z.string().trim().min(1).optional(),
+  patches: edits,
+  theme: z.record(z.string().nullable()).optional(),
+})
+const inspect = project.extend({
+  page: page.optional(),
+  query: name.optional().describe('按画板 ID 或名称筛选简表'),
+  compact: z.boolean().optional(),
+  selector: z.string().min(1).optional(),
+  component: id.optional(),
+  theme: z.boolean().optional(),
+})
 const preview = project.extend({
   page: page.optional(),
   section: id.optional().describe('分类或分组 ID，与 page 互斥'),
@@ -85,10 +109,56 @@ function findPage(bundle: Bundle, key: string) {
   return found
 }
 
-function inspectProject({ directory, page }: z.output<typeof inspect>) {
+function inspectProject({
+  directory,
+  page,
+  query,
+  compact,
+  selector,
+  component,
+  theme,
+}: z.output<typeof inspect>) {
   const bundle = loadProject(directory)
   const { project, flows } = bundle.data
+  if ([page, component, theme].filter(Boolean).length > 1) throw new Error('page、component、theme 互斥')
+  if (query) {
+    if (page || component || theme || selector) throw new Error('query 仅用于画板列表')
+    const term = query.toLowerCase()
+    return {
+      ok: true,
+      boards: project.pages
+        .filter((p) => p.id.includes(term) || p.name.toLowerCase().includes(term))
+        .map(({ id, name }) => ({ id, name })),
+    }
+  }
+  if (selector && !page && !component) throw new Error('selector 需要 page 或 component')
+  if (component || theme) {
+    const file = component ? 'components/' + component + '.html' : project.tokens
+    if (!file) throw new Error('未声明主题')
+    const source = (bundle.sources.get(file) ?? new ProjectFiles(directory).read(file)).toString()
+    const affected = project.pages.filter((p) => bundle.dependencies[p.id].includes(file)).map((p) => p.id)
+    return {
+      ok: true,
+      affected,
+      ...(selector ? inspectElement(source, selector, true) : compact ? {} : { source }),
+    }
+  }
   const pages = page ? [findPage(bundle, page)] : project.pages
+  if (selector) {
+    const target = pages[0]
+    if (target.kind !== 'html') throw new Error('需要 HTML 画板')
+    return { ok: true, ...inspectElement(bundle.sources.get(target.src)!.toString(), selector) }
+  }
+  if (compact)
+    return {
+      ok: true,
+      boards: pages.map(({ id, name, kind }) => ({
+        id,
+        name,
+        kind,
+        ...(page ? { dependencies: bundle.dependencies[id], flow: flows[id] } : {}),
+      })),
+    }
   const boards = pages.map(({ id, name, kind, src, note, number }) => ({
     id,
     name,
@@ -186,7 +256,7 @@ export const operations = {
   ),
   project_inspect: tool(
     'inspect',
-    '查看分类、画板、依赖和交互。指定 page 获取该页原始 HTML。',
+    '优先 compact:true 列画板；page 或 component 配 selector 仅读唯一 #id、.class、标签、[属性=值]。theme:true 读主题。单独 page 返回整页。',
     inspect,
     inspectProject,
   ),
@@ -201,12 +271,18 @@ export const operations = {
   ),
   page_update: tool(
     'page update',
-    '修改已有 HTML 画板的源码、名称、评审说明或交互。校验通过后写入。',
+    '局部修改优先 patches，勿重发整页 html。可同时更新 flow。',
     update,
-    (args) => ({
-      ...summary(updatePage(args.directory, args)),
-      page: args.id,
-    }),
+    (args) => {
+      const bundle = updatePage(args.directory, args)
+      return args.patches ? { ok: true, page: args.id } : { ...summary(bundle), page: args.id }
+    },
+  ),
+  shared_update: tool(
+    'shared',
+    '组件用 component + create 片段或 patches；主题用 theme 传 :root 变量字典。返回受影响画板。',
+    shared,
+    (args) => updateShared(args.directory, args),
   ),
   project_validate: tool('validate', '检查项目清单、资源、组件、画板和交互引用。', project, ({ directory }) =>
     summary(loadProject(directory)),

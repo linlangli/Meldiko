@@ -5,9 +5,10 @@ import { failure, operations } from '@meldiko/tools'
 
 const help = `Meldiko · HTML 设计稿
   meldiko init [目录] [--id 项目ID] [--name 名称] [--width 390 --height 844] [--page home --page-name 首页]
-  meldiko inspect [目录] [--page 画板ID]
-  meldiko page add [目录] --id 画板ID [--name 名称] [--html 页面.html] [--flow 交互.json]
-  meldiko page update [目录] --id 画板ID [--name 名称] [--note 说明] [--html 页面.html] [--flow 交互.json]
+  meldiko inspect [目录] [--compact] [--query 名称] [--page ID | --component ID | --theme] [--selector 选择器]
+  meldiko shared [目录] --component ID --create 片段.html | --component ID --patches JSON | --theme JSON
+  meldiko page add [目录] --id 画板ID [--name 名称] [--html 页面.html | --clone 源ID] [--flow 交互.json]
+  meldiko page update [目录] --id 画板ID [--name 名称] [--note 说明] [--html 页面.html | --patches JSON] [--flow 交互.json]
   meldiko validate [目录]
   meldiko preview [目录] [--page 画板ID | --section 分类或分组ID] [--open]
   meldiko screenshot [目录] --page 画板ID [--output 相对路径.png] [--width 宽 --height 高] [--scale 1|2|3]
@@ -33,6 +34,12 @@ const strings = [
   'note',
   'html',
   'flow',
+  'patches',
+  'component',
+  'selector',
+  'query',
+  'clone',
+  'create',
   'output',
 ]
 function parse() {
@@ -40,6 +47,8 @@ function parse() {
     allowPositionals: true,
     options: {
       ...Object.fromEntries(strings.map((key) => [key, { type: 'string' }])),
+      compact: { type: 'boolean' },
+      theme: { type: process.argv[2] === 'shared' ? 'string' : 'boolean' },
       json: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
       open: { type: 'boolean' },
@@ -49,23 +58,25 @@ function parse() {
   const command = positionals[0] === 'page' ? positionals.splice(0, 2).join(' ') : positionals.shift()
   const op = Object.values(operations).find((o) => o.command === command)
   if (!op || positionals.length > 1) throw new Error(help)
-  if (values.html === '-' && values.flow === '-') throw new Error('标准输入只能用于一个参数')
+  if (Object.values(values).filter((v) => v === '-').length > 1) throw new Error('标准输入只能用于一个参数')
   const input = { directory: positionals[0] ?? '.' }
   for (const [flag, value] of Object.entries(values)) {
     if (flag === 'json') continue
     const key = flag.replace(/-([a-z])/g, (_, c) => c.toUpperCase())
     if (!Object.hasOwn(op.schema.shape, key)) throw new Error(`${command} 不支持 --${flag}`)
     if (['width', 'height', 'scale'].includes(key)) input[key] = Number(value)
-    else if (key === 'html' || key === 'flow') {
-      const inline = value.trimStart().startsWith(key === 'html' ? '<' : '{')
+    else if (typeof value === 'string' && ['html', 'create', 'flow', 'patches', 'theme'].includes(key)) {
+      const markup = key === 'html' || key === 'create'
+      const inline = value.trimStart().startsWith(markup ? '<' : key === 'patches' ? '[' : '{')
       const text = inline ? value : readFileSync(value === '-' ? 0 : value, 'utf8')
-      input[key] = key === 'flow' ? JSON.parse(text) : text
+      input[key] = markup ? text : JSON.parse(text)
     } else input[key] = value
   }
   return { op, input, json: values.json }
 }
 
 function report(result) {
+  if (result.pages === undefined) return console.log(JSON.stringify(result))
   console.log(`${result.name} · ${result.pages} 张画板（${result.html} 张 HTML）· ${result.motions} 款动效`)
   for (const board of result.boards ?? []) {
     console.log(`${board.id} · ${board.name} [${board.kind}]\n  ${board.dependencies.join(', ')}`)
