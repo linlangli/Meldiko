@@ -3,3 +3,6 @@
 node_modules/
 dist/
 examples/*/screenshots/
+
+# Local-only design example
+/examples/qianji/

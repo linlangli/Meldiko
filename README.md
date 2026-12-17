@@ -59,15 +59,7 @@ npm run meldiko -- export examples/sound-isle
 npm run check
 ```
 
-截图默认写入项目的 `screenshots/`。导出会替换之前生成的 `dist/`，所有设计变更都应保存在源文件中。`npm run check` 执行类型检查、CLI 和 MCP 集成测试、浏览器回归及钱迹资源检查。
-
-## 钱迹混合画板
-
-钱迹有 4 张 HTML 画板、116 张图片画板和 46 款动效。在仓库根目录执行 `npm run meldiko -- export examples/qianji`，双击 `examples/qianji/dist/index.html`，打开「记账 · 全部账单」。
-
-- **记一笔**　输入金额，选择分类和日期，点击保存。成功页显示本次输入，点击插画可重播。数据仅用于演示，返回账本后显示原始示例。
-- **每日支出**　点击账单页右上角的饼图。滚动至商户排行，选择京东，再从明细返回，查看列表是否停在原位。
-- **原稿对照**　[钱迹原版总览](examples/qianji/index.html#all)保留 120 张 WebP 和预算试算等专用交互。详见[钱迹样例维护说明](examples/qianji/README.md)。
+截图默认写入项目的 `screenshots/`。导出会替换之前生成的 `dist/`，所有设计变更都应保存在源文件中。`npm run check` 执行类型检查、CLI 和 MCP 集成测试、浏览器回归及可选的本地样例检查。
 
 ## 开发进度
 

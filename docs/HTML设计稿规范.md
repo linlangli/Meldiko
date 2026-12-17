@@ -215,7 +215,7 @@ JSON 清单中的路径从项目根目录解析，写作 `pages/bills/expense.ht
 <p>¥ <output data-bind="amount">38.00</output></p>
 ```
 
-只传递评审所需的模拟数据。密码和文件输入不参与传值。参数保留在对应的浏览历史条目内存中，刷新后或分享链接时不携带输入。参考钱迹[手动支出](../examples/qianji/pages/bills/expense.html)和[首笔保存成功](../examples/qianji/pages/bills/first-save.html)。
+只传递评审所需的模拟数据。密码和文件输入不参与传值。参数保留在对应的浏览历史条目内存中，刷新后或分享链接时不携带输入。
 
 ## 6. 共享组件与动效
 
@@ -227,7 +227,7 @@ JSON 清单中的路径从项目根目录解析，写作 `pages/bills/expense.ht
 
 ### 动效
 
-`motions.json` 沿用[钱迹动效清单](../examples/qianji/motions.json)的 `items` 和可选的 `featured` 结构。每条记录用 `id`、`name`、`cat`、`src`、`cover` 和 `loop` 表达标识、名称、场景、源文件、封面帧与循环方式。此处 `cover` 为从 0 开始的整数帧号。使用自包含的 Lottie JSON，位图需内嵌。画板用 `data-motion="<motion-id>"` 标记播放位置。播放器由 Viewer 提供，减少动态效果时展示封面帧。动效预览和下载使用同一份源数据。
+`motions.json` 使用 `items` 和可选的 `featured` 结构。每条记录用 `id`、`name`、`cat`、`src`、`cover` 和 `loop` 表达标识、名称、场景、源文件、封面帧与循环方式。此处 `cover` 为从 0 开始的整数帧号。使用自包含的 Lottie JSON，位图需内嵌。画板用 `data-motion="<motion-id>"` 标记播放位置。播放器由 Viewer 提供，减少动态效果时展示封面帧。动效预览和下载使用同一份源数据。
 
 需要手动重播时，可使用 `<button type="button" data-motion="first-entry" aria-label="重播动效"></button>`。不同时绑定跨页动作。播放完成或启用减少动态效果后，容器具有 `data-finished` 属性，重播时移除。可用 CSS 显示静态插画。
 
@@ -252,6 +252,6 @@ npm run meldiko -- preview ./pocket --page all-bills
 
 ## 8. 从钱迹图片画板迁移
 
-钱迹已经迁移 01 `all-bills`、05 `expense`、36 `first-save`、07 `daily-spending`。参考[每日支出](../examples/qianji/pages/bills/daily-spending.html)和[交互清单](../examples/qianji/flows.json)中的日期、分类和商户按钮。后续迁移保留画板 ID、编号、分组、明细参数和外部链接。用 HTML 重建后将 `kind` 改为 `html`，更新 `src`，把坐标热区替换为元素绑定。长页使用原生滚动，移除图片专用的 `scroll` 和旧封面。逐页比对布局，验证双向跳转和滚动恢复。
+后续迁移保留画板 ID、编号、分组、明细参数和外部链接。用 HTML 重建后将 `kind` 改为 `html`，更新 `src`，把坐标热区替换为元素绑定。长页使用原生滚动，移除图片专用的 `scroll` 和旧封面。逐页比对布局，验证双向跳转和滚动恢复。
 
-混合项目使用 `meldiko validate` 和 `meldiko export`。钱迹原版仍需引用的 WebP 与坐标放在专用的 `viewer/baseline/`，按[样例维护说明](../examples/qianji/README.md)同步。该目录只服务于原版回归检查，新项目无需创建。
+混合项目使用 `meldiko validate` 和 `meldiko export`。

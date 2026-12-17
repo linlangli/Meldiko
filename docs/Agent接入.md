@@ -122,4 +122,4 @@ npm run --silent meldiko -- preview ./walk --page home
 }
 ```
 
-最后调用 `project_validate` 和 `project_export`，复制整个 `walk/dist/` 后断网打开 `index.html`。更完整的版式与交互可参考[声屿](../examples/sound-isle/project.json)和[钱迹](../examples/qianji/README.md)。
+最后调用 `project_validate` 和 `project_export`，复制整个 `walk/dist/` 后断网打开 `index.html`。更完整的版式与交互可参考[声屿](../examples/sound-isle/project.json)。

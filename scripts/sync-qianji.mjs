@@ -1,10 +1,14 @@
 // 生成双击 index.html 所需的离线数据。浏览器无法用 fetch 读取相邻的 file: JSON。
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join, relative, sep } from 'node:path'
 import assert from 'node:assert/strict'
 
 const root = fileURLToPath(new URL('../examples/qianji/', import.meta.url))
+if (process.argv.includes('--check') && !existsSync(root)) {
+  console.log('未检测到本地钱迹样例，跳过资源检查。')
+  process.exit(0)
+}
 const files = new Set()
 function source(path) {
   const file = join(root, path)

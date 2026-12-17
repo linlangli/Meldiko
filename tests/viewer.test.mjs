@@ -2,7 +2,16 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { tmpdir } from 'node:os'
 import { join, dirname, basename } from 'node:path'
-import { mkdtempSync, cpSync, mkdirSync, rmSync, writeFileSync, readFileSync, readdirSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  cpSync,
+  mkdirSync,
+  rmSync,
+  writeFileSync,
+  readFileSync,
+  readdirSync,
+} from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { loadProject } from '@meldiko/core'
 import { exportProject, launchBrowser } from '@meldiko/viewer'
@@ -156,7 +165,7 @@ test('mixed boards, embedded animation, numeric link and local media in a moved 
   put('motions.json', {
     items: [{ id: 'ok', name: '成功', src: 'assets/ok.json', cat: '反馈', cover: 20, loop: false }],
   })
-  put('assets/ok.json', readFileSync('examples/qianji/assets/motions/recorded.json', 'utf8'))
+  put('assets/ok.json', { v: '5.7.4', fr: 30, ip: 0, op: 60, w: 100, h: 100, layers: [] })
   put(
     'pages/sample/animated.html',
     '<!doctype html><html lang="zh"><title>动效</title><main data-page="animated"><button data-action="back">返回</button><div data-motion="ok" style="width:150px"></div></main></html>',
@@ -216,7 +225,9 @@ test('an unsuccessful rebuild preserves the previous offline package', async (t)
   )
 })
 
-test('Qianji keeps image regions, numeric links, animated startup and 46 motion cards', async (t) => {
+const qTest = existsSync('examples/qianji') ? test : test.skip
+
+qTest('Qianji keeps image regions, numeric links, animated startup and 46 motion cards', async (t) => {
   const { page, url } = await fixture(t, 'examples/qianji').open()
   assert.equal(await page.locator('.tile').count(), 120)
   assert.equal(await page.locator('.motion-grid article').count(), 46)
@@ -242,7 +253,7 @@ test('Qianji keeps image regions, numeric links, animated startup and 46 motion 
   assert.equal(download.suggestedFilename(), 'recorded.json')
 })
 
-test('Qianji exposes only the four migrated HTML sources, with all original routes', () => {
+qTest('Qianji exposes only the four migrated HTML sources, with all original routes', () => {
   const { data, dependencies, warnings, assets } = loadProject('examples/qianji')
   assert.deepEqual(warnings, [])
   assert.equal(data.project.pages.filter((p) => p.kind === 'image').length, 116)
@@ -268,7 +279,7 @@ test('Qianji exposes only the four migrated HTML sources, with all original rout
   assert(dependencies['first-save'].includes('assets/motions/first-entry.json'))
 })
 
-test('Qianji 01 → 05 → 36 validates input, passes only selected text, and restores a draft', async (t) => {
+qTest('Qianji 01 → 05 → 36 validates input, passes only selected text, and restores a draft', async (t) => {
   const { page, frame, url, dest } = await fixture(t, 'examples/qianji').open(390)
   assert.equal(readdirSync(join(dest, 'previews')).length, 4)
   assert.equal(readdirSync(join(dest, 'boards')).length, 4)
@@ -326,66 +337,72 @@ test('Qianji 01 → 05 → 36 validates input, passes only selected text, and re
   await page.waitForURL(url + '#page-all-bills')
 })
 
-test('Qianji daily HTML charts and rows link to images with stable detail and scroll position', async (t) => {
-  const { page, frame, url } = await fixture(t, 'examples/qianji').open()
-  await page.goto(url + '#01')
-  await frame.getByLabel('每日支出').click()
-  const feed = frame.locator('[data-page=daily-spending] .feed')
-  const top = frame.locator('header')
-  const nav = frame.locator('nav')
-  await page.waitForURL(url + '#page-daily-spending')
-  assert.deepEqual(await feed.evaluate((el) => [el.clientHeight, el.scrollHeight]), [682, 2042])
-  const bounds = async () => [await top.boundingBox(), await nav.boundingBox()]
-  const original = await bounds()
-  for (const [name, hash, y] of [
-    ['day-11', 'day-detail~d11~7', 0],
-    ['budget', 'budget', 150],
-    ['shopping', 'category-detail~c1~7', 480],
-    ['jd', 'merchant-detail~m4~7', 1110],
-    ['bill-3', 'day-detail~d3~7', 1320],
-    ['insights', 'summary', 1360],
-  ]) {
-    await feed.evaluate((el, offset) => (el.scrollTop = offset), y)
-    assert.deepEqual(await bounds(), original)
-    await frame.locator('[data-action="' + name + '"]').click()
-    await page.waitForURL(url + '#page-' + hash)
-    if (name === 'jd') assert.match(await page.locator('#title').innerText(), /京东/)
-    await page
-      .locator('.image-region img')
-      .first()
-      .evaluate((img) => img.decode())
+qTest(
+  'Qianji daily HTML charts and rows link to images with stable detail and scroll position',
+  async (t) => {
+    const { page, frame, url } = await fixture(t, 'examples/qianji').open()
+    await page.goto(url + '#01')
+    await frame.getByLabel('每日支出').click()
+    const feed = frame.locator('[data-page=daily-spending] .feed')
+    const top = frame.locator('header')
+    const nav = frame.locator('nav')
+    await page.waitForURL(url + '#page-daily-spending')
+    assert.deepEqual(await feed.evaluate((el) => [el.clientHeight, el.scrollHeight]), [682, 2042])
+    const bounds = async () => [await top.boundingBox(), await nav.boundingBox()]
+    const original = await bounds()
+    for (const [name, hash, y] of [
+      ['day-11', 'day-detail~d11~7', 0],
+      ['budget', 'budget', 150],
+      ['shopping', 'category-detail~c1~7', 480],
+      ['jd', 'merchant-detail~m4~7', 1110],
+      ['bill-3', 'day-detail~d3~7', 1320],
+      ['insights', 'summary', 1360],
+    ]) {
+      await feed.evaluate((el, offset) => (el.scrollTop = offset), y)
+      assert.deepEqual(await bounds(), original)
+      await frame.locator('[data-action="' + name + '"]').click()
+      await page.waitForURL(url + '#page-' + hash)
+      if (name === 'jd') assert.match(await page.locator('#title').innerText(), /京东/)
+      await page
+        .locator('.image-region img')
+        .first()
+        .evaluate((img) => img.decode())
+      await page.locator('[title="返回"]').click()
+      await feed.waitFor()
+      await page
+        .frames()
+        .at(-1)
+        .waitForFunction((offset) => document.querySelector('.feed')?.scrollTop === offset, y)
+    }
+    await frame.locator('[data-action=ledger]').click()
+    await frame.locator('[data-action=edit]').click()
+    await page.waitForURL(url + '#page-edit-expense')
     await page.locator('[title="返回"]').click()
-    await feed.waitFor()
-    await page
-      .frames()
-      .at(-1)
-      .waitForFunction((offset) => document.querySelector('.feed')?.scrollTop === offset, y)
-  }
-  await frame.locator('[data-action=ledger]').click()
-  await frame.locator('[data-action=edit]').click()
-  await page.waitForURL(url + '#page-edit-expense')
-  await page.locator('[title="返回"]').click()
-  await frame.locator('[data-page=all-bills]').waitFor()
-})
+    await frame.locator('[data-page=all-bills]').waitFor()
+  },
+)
 
-test('the original offline image viewer retains its baseline, budget trial and poster preview', async (t) => {
-  const page = await browser.newPage({ offline: true, reducedMotion: 'reduce' })
-  t.after(() => page.close())
-  page.setDefaultTimeout(4000)
-  const url = pathToFileURL('examples/qianji/index.html').href
-  await page.goto(url + '#7')
-  const original = page.locator('.device .sheet img')
-  assert.equal(await original.getAttribute('src'), 'viewer/baseline/daily-spending.webp')
-  await original.evaluate((img) => img.decode())
-  await page.locator('[title="预算详情"]').click()
-  await page.locator('[title="预算试算"]').click()
-  await page.getByLabel('本月总预算').fill('6000')
-  assert.equal(await page.getByLabel('剩余预算').innerText(), '¥2,713.50')
-  await page.goto(url + '#90')
-  await page.locator('[title="分享图片"]').click()
-  await page.waitForURL(url + '#93')
-  assert.equal(
-    await page.locator('.detail [download]').getAttribute('href'),
-    'assets/share/poster-breakdown.png',
-  )
-})
+qTest(
+  'the original offline image viewer retains its baseline, budget trial and poster preview',
+  async (t) => {
+    const page = await browser.newPage({ offline: true, reducedMotion: 'reduce' })
+    t.after(() => page.close())
+    page.setDefaultTimeout(4000)
+    const url = pathToFileURL('examples/qianji/index.html').href
+    await page.goto(url + '#7')
+    const original = page.locator('.device .sheet img')
+    assert.equal(await original.getAttribute('src'), 'viewer/baseline/daily-spending.webp')
+    await original.evaluate((img) => img.decode())
+    await page.locator('[title="预算详情"]').click()
+    await page.locator('[title="预算试算"]').click()
+    await page.getByLabel('本月总预算').fill('6000')
+    assert.equal(await page.getByLabel('剩余预算').innerText(), '¥2,713.50')
+    await page.goto(url + '#90')
+    await page.locator('[title="分享图片"]').click()
+    await page.waitForURL(url + '#93')
+    assert.equal(
+      await page.locator('.detail [download]').getAttribute('href'),
+      'assets/share/poster-breakdown.png',
+    )
+  },
+)
