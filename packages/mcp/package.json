@@ -1,0 +1,11 @@
+{
+  "name": "@meldiko/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": { "meldiko-mcp": "./meldiko-mcp.mjs" },
+  "dependencies": {
+    "@meldiko/tools": "*",
+    "@modelcontextprotocol/sdk": "1.32.2"
+  }
+}

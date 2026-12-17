@@ -1,0 +1,88 @@
+main {
+  color: white;
+  background: linear-gradient(161deg, #344c62 0%, #203549 49%, #0e1c31 94%);
+}
+.deck {
+  padding: 32px;
+  text-align: center;
+}
+.cover {
+  width: 100%;
+  border-radius: 21px;
+  box-shadow: 0 18px 42px #06132566;
+}
+h1 {
+  font-size: 26px;
+  margin-top: 36px;
+  letter-spacing: 0.4px;
+}
+p {
+  font-size: 15px;
+  margin-top: 6px;
+  opacity: 0.69;
+}
+input {
+  margin: 38px 0 0;
+  width: 100%;
+  height: 4px;
+  border-radius: 4px;
+  appearance: none;
+  background: linear-gradient(90deg, #fff var(--percent), #ffffff45 var(--percent));
+  cursor: pointer;
+  display: block;
+}
+input::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: white;
+}
+.times {
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+  color: #c1ccda;
+  font-size: 12px;
+  margin-top: 11px;
+}
+.transport {
+  justify-content: center;
+  gap: 40px;
+  margin-top: 22px;
+}
+.transport button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+}
+.transport svg {
+  width: 30px;
+  height: 30px;
+}
+#toggle {
+  width: 72px;
+  height: 72px;
+  color: #14273b;
+  background: #fff;
+  border-radius: 50%;
+}
+#toggle[aria-pressed='true'] svg:first-child,
+#toggle[aria-pressed='false'] svg:last-child {
+  display: none;
+}
+#favorite[aria-pressed='true'] svg {
+  color: var(--accent);
+  fill: currentColor;
+}
+.source {
+  gap: 6px;
+  color: #c1ccda;
+  justify-content: center;
+  font-size: 13px;
+  margin-top: 38px;
+}
+.source svg {
+  width: 17px;
+  height: 17px;
+}

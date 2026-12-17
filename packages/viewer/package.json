@@ -1,0 +1,11 @@
+{
+  "name": "@meldiko/viewer",
+  "private": true,
+  "type": "module",
+  "exports": "./export.ts",
+  "dependencies": {
+    "@meldiko/core": "*",
+    "lottie-web": "5.13.0",
+    "playwright": "1.65.1"
+  }
+}

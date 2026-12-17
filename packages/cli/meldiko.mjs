@@ -1,0 +1,91 @@
+#!/usr/bin/env node
+import { readFileSync } from 'node:fs'
+import { parseArgs } from 'node:util'
+import { failure, operations } from '@meldiko/tools'
+
+const help = `Meldiko · HTML 设计稿
+  meldiko init [目录] [--id 项目ID] [--name 名称] [--width 390 --height 844] [--page home --page-name 首页]
+  meldiko inspect [目录] [--page 画板ID]
+  meldiko page add [目录] --id 画板ID [--name 名称] [--html 页面.html] [--flow 交互.json]
+  meldiko page update [目录] --id 画板ID [--name 名称] [--note 说明] [--html 页面.html] [--flow 交互.json]
+  meldiko validate [目录]
+  meldiko preview [目录] [--page 画板ID | --section 分类或分组ID] [--open]
+  meldiko screenshot [目录] --page 画板ID [--output 相对路径.png] [--width 宽 --height 高] [--scale 1|2|3]
+  meldiko export [目录]
+
+所有命令均支持 --json，目录默认为当前目录。
+init 和 page add 可以用 --section、--group 选择位置，用 --section-name、--group-name 指定新名称。
+init 也支持 --html。--html 和 --flow 接受文件路径、内联内容或 -（标准输入）。
+preview 默认返回本地 URL，指定 --open 时用系统浏览器打开。`
+
+const strings = [
+  'id',
+  'name',
+  'width',
+  'height',
+  'scale',
+  'page',
+  'page-name',
+  'section',
+  'section-name',
+  'group',
+  'group-name',
+  'note',
+  'html',
+  'flow',
+  'output',
+]
+function parse() {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      ...Object.fromEntries(strings.map((key) => [key, { type: 'string' }])),
+      json: { type: 'boolean' },
+      help: { type: 'boolean', short: 'h' },
+      open: { type: 'boolean' },
+    },
+  })
+  if (!positionals.length || values.help) return
+  const command = positionals[0] === 'page' ? positionals.splice(0, 2).join(' ') : positionals.shift()
+  const op = Object.values(operations).find((o) => o.command === command)
+  if (!op || positionals.length > 1) throw new Error(help)
+  if (values.html === '-' && values.flow === '-') throw new Error('标准输入只能用于一个参数')
+  const input = { directory: positionals[0] ?? '.' }
+  for (const [flag, value] of Object.entries(values)) {
+    if (flag === 'json') continue
+    const key = flag.replace(/-([a-z])/g, (_, c) => c.toUpperCase())
+    if (!Object.hasOwn(op.schema.shape, key)) throw new Error(`${command} 不支持 --${flag}`)
+    if (['width', 'height', 'scale'].includes(key)) input[key] = Number(value)
+    else if (key === 'html' || key === 'flow') {
+      const inline = value.trimStart().startsWith(key === 'html' ? '<' : '{')
+      const text = inline ? value : readFileSync(value === '-' ? 0 : value, 'utf8')
+      input[key] = key === 'flow' ? JSON.parse(text) : text
+    } else input[key] = value
+  }
+  return { op, input, json: values.json }
+}
+
+function report(result) {
+  console.log(`${result.name} · ${result.pages} 张画板（${result.html} 张 HTML）· ${result.motions} 款动效`)
+  for (const board of result.boards ?? []) {
+    console.log(`${board.id} · ${board.name} [${board.kind}]\n  ${board.dependencies.join(', ')}`)
+    if (board.source) console.log(board.source)
+  }
+  for (const message of result.warnings) console.warn(message)
+  const path = result.url ?? result.entry ?? result.output ?? result.directory
+  if (path) console.log(path)
+}
+try {
+  const request = parse()
+  if (!request) console.log(help)
+  else {
+    const result = await request.op.execute(request.input)
+    if (request.json) console.log(JSON.stringify(result))
+    else report(result)
+  }
+} catch (error) {
+  const result = failure(error)
+  if (process.argv.includes('--json')) console.log(JSON.stringify(result))
+  else console.error('Meldiko · ' + result.error)
+  process.exitCode = 1
+}

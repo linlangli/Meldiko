@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="generator" content="Meldiko" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:; frame-src 'self' file:; base-uri 'none'; form-action 'none'"
+    />
+    <title>Meldiko</title>
+    <link rel="stylesheet" href="viewer/styles.css" />
+  </head>
+  <body>
+    <header id="bar">
+      <div class="wrap toolbar">
+        <a href="#all" class="brand" aria-label="Meldiko · 设计总览">
+          <svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+            <path
+              d="M1 24V10a7 7 0 0 1 7-7h2v18a7 7 0 0 1-7 7H1zm11 4V12a7 7 0 0 1 7-7h1v16a7 7 0 0 1-7 7zm10 0V16a7 7 0 0 1 7-7h2v19z"
+            />
+          </svg>
+          <span>Meldiko</span>
+        </a>
+        <a id="project" href="#all"></a>
+        <nav id="categories" aria-label="项目导航"></nav>
+        <button id="find" aria-label="搜索画板或动效">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <circle cx="10" cy="10" r="7" />
+            <path d="m15 15 6 6" />
+          </svg>
+          <span>搜索</span>
+          <kbd>⌘ K</kbd>
+        </button>
+        <button id="home" hidden>← 返回总览</button>
+      </div>
+    </header>
+    <main id="gallery" class="wrap">
+      <div id="library"></div>
+      <section id="motion" hidden>
+        <div class="section-head">
+          <h2>动效</h2>
+          <div class="tools">
+            <button id="theme">深色背景</button>
+            <button id="play">全部播放</button>
+            <button id="restart">重播</button>
+            <select id="speed" aria-label="播放速度">
+              <option value=".25">0.25×</option>
+              <option value=".5">0.5×</option>
+              <option value="1" selected>1×</option>
+              <option value="1.5">1.5×</option>
+            </select>
+            <label>
+              <input type="checkbox" id="loop" />
+              循环
+            </label>
+          </div>
+          <nav class="filters" aria-label="动效分组"></nav>
+        </div>
+        <div class="motion-grid"></div>
+      </section>
+    </main>
+    <main id="detail" class="wrap" hidden>
+      <div id="stage"><div id="board"></div></div>
+      <aside>
+        <div id="position"></div>
+        <h1 id="title"></h1>
+        <p id="note"></p>
+        <div id="extras" class="tools"></div>
+        <div id="related"></div>
+        <div class="tools pager">
+          <button id="prev">← 上一屏</button>
+          <button id="next">下一屏 →</button>
+          <label>
+            <input type="checkbox" id="hints" />
+            显示交互
+          </label>
+        </div>
+        <small>方向键翻页，Esc 返回总览</small>
+      </aside>
+    </main>
+    <dialog id="search" aria-label="搜索画板或动效">
+      <div class="query">
+        <input
+          type="search"
+          id="query"
+          placeholder="输入名称、编号或 ID"
+          aria-label="查找画板或动效"
+          autofocus
+        />
+        <button id="cancel">取消</button>
+      </div>
+      <div id="results"></div>
+    </dialog>
+    <script src="viewer/data.js"></script>
+    <!-- motion -->
+    <script src="viewer/image.js"></script>
+    <script src="viewer/app.js"></script>
+  </body>
+</html>

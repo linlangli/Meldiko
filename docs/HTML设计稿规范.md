@@ -1,12 +1,12 @@
 # Meldiko · Agent 生成 HTML 设计稿的文件规范
 
-草案 v1 · 2026-12-16 · [系统设计](系统设计.md)
+v1 · 2026-12-17 · [系统设计](系统设计.md)
 
 本规范定义 Meldiko 第一版的设计稿项目格式，适用于 Agent 直接写文件、使用 Skill 或调用 MCP 的场景。**一个设计项目一份清单，一张画板一个 HTML 文件，跨画板交互按稳定 ID 连接。** 用户从统一入口浏览和试用，后续 Agent 从清单定位并修改源码。
 
 需求文档阅读和宣传视频生成属于[长期规划](系统设计.md#9-长期规划)。生成设计稿时只创建本次设计需要的文件，项目根目录直接放置 `project.json`。
 
-当前可以直接用浏览器查看下文 HTML 示例的单页布局。文中的组件装配、跨画板动作绑定和离线导出是通用 Viewer 与工具链的开发约定。现有[钱迹预览器](../examples/qianji/README.md)只处理图片画板，不能直接加载这套 HTML 工程。
+下文账本示例的五个文件可直接交给 Meldiko 校验和导出，自动化测试也从本文提取它们验证跳转。需要共享组件、插画或本地脚本时，可参考[声屿项目](../examples/sound-isle/project.json)。完整体验请打开导出目录的 `index.html`。直接打开画板源文件只能查看未装配的单页。
 
 ## 1. 项目目录
 
@@ -30,18 +30,20 @@ pocket/
 | --- | --- |
 | `pages/<section-id>/<page-id>.html` | 画板源码。按业务分类归档，分类内的分组和顺序由清单管理。 |
 | `pages/<section-id>/<page-id>.css` | 单页样式较多时拆到同名文件，由该页显式引用。 |
+| `pages/<section-id>/<page-id>.js` | 可选的本地交互脚本，例如模拟曲目切换。 |
 | `components/<component-id>.html`、`components/<component-id>.css` | 跨画板复用的结构片段和样式。只共享样式时可单独提供 CSS。 |
 | `assets/icons/`、`assets/illustrations/`、`assets/images/`、`assets/fonts/` | 本地图标、插画、照片与字体，保留需要随附的许可。 |
 | `motions.json`、`assets/motions/<motion-id>.json` | 动效清单与 Lottie 源文件。 |
 | `assets/screens/<group-id>/`、`assets/states/<page-id>/` | 兼容已有图片画板及确实需要的差异图。 |
+| `screenshots/` | 按需生成的单页评审截图，独立于设计源码和离线包。 |
 | `dist/` | 可再生成的离线交付目录，入口为 `dist/index.html`。 |
 
-JSON 清单中的路径从项目根目录解析。HTML 的 `href`、`src` 和外部 CSS 的 `url()` 从引用文件所在目录解析。允许用 `../../` 回到项目根目录，解析后不得越出项目。使用相对路径和正斜杠，避免本机绝对路径、站点根路径、CDN、在线字体和远程接口。
+JSON 清单中的路径从项目根目录解析，写作 `pages/bills/expense.html`。HTML 的 `href`、`src`、`poster` 和 CSS 的 `@import`、`url()` 从引用文件所在目录解析。允许用 `../../` 回到项目根目录，解析后不得越出项目。使用正斜杠，禁止引用符号链接、隐藏文件、`node_modules/`、`dist/`、绝对路径和远程资源。
 
 ## 2. ID 与画板边界
 
 - 项目、分类、分组、画板、组件、动效和交互元素使用小写英文及数字，单词间用连字符，例如 `daily-spending`。界面文案和业务名称使用用户要求的语言。
-- 画板 ID 在项目内唯一。分类和分组共用导航链接，二者的 ID 也不能重名。调整显示名称、编号或顺序时保留 ID。跨分类移动时更新路径和引用，保留原有链接。
+- 画板 ID 在项目内唯一。分类和分组共用导航链接，二者的 ID 也不能重名，且需避开 `all`、`motion`、纯数字及 `page-`、`clip-` 前缀。调整显示名称、编号或顺序时保留 ID。跨分类移动时更新路径和引用，保留原有链接。
 - 每张画板在 `pages` 中声明一次，在一个分组中出现一次。其他入口通过交互或相关状态引用它。画板链接使用 `#page-<page-id>`，动效使用 `#clip-<motion-id>`。
 - 需要独立评审、分享或回归的状态单独建画板，如首次保存成功、保存失败。输入中的金额、按钮按下、列表展开等临时变化留在当前画板。用原生控件或本地模拟数据表达，不连接真实业务服务。
 
@@ -84,6 +86,8 @@ JSON 清单中的路径从项目根目录解析。HTML 的 `href`、`src` 和外
 ```
 
 `schemaVersion` 指定清单版本，遇到不支持的版本时停止写入并说明原因。`viewport` 是设计视口，宽高以 CSS 像素计，按项目选择。`sections → groups → pages` 决定总览顺序。`pages` 记录每张画板的 ID、名称、类型和源路径，可增加 `note` 作为评审说明，或保留 `number` 兼容旧链接。无跨页交互时可省略 `flows`，有动效时增加 `"motions": "motions.json"`。
+
+新画板用 `"kind": "html"`。已有图片画板用 `"kind": "image"`，`src` 指向本地图片。默认使用图片本身或自动生成的 HTML 缩略图作为总览封面。已有专用封面时，可用画板的 `cover` 指向项目内图片。项目级 `icon`、`tokens` 均可省略。
 
 ## 4. 画板与样式
 
@@ -162,8 +166,8 @@ JSON 清单中的路径从项目根目录解析。HTML 的 `href`、`src` 和外
 
 - 标题、正文、金额和按钮文案保留为真实文本。使用语义化元素、带标签的输入框、可聚焦按钮及必要的图片替代文本。不要把整屏截图嵌入 HTML 后叠加透明热区。
 - 用正常文档流、Flex 或 Grid 表达布局，绝对定位仅用于确需叠放的元素。长页在画板内定义滚动区域，明确固定栏和滚动内容。Viewer 负责按设计视口缩放和隔离样式，页面不操作外层文档。
-- 原生控件无法表达的局部行为，如预算试算，可放在同目录的 `<page-id>.js` 中，用普通 `<script defer src="./…">` 引入。脚本只操作本页和模拟数据。单页渲染不依赖包管理器、开发服务器或运行时请求本地 JSON。
-- 多页共享的颜色、字号、间距与圆角从 CSS 变量取值。样式依次加载主题、组件、单页覆盖。只改一页时优先在该页限定范围，改共享变量或组件前列出所有引用方。
+- 原生控件无法表达的局部行为，如预算试算，可放在同目录的 `<page-id>.js` 中，用普通 `<script defer src="./…">` 引入。脚本只操作本页和模拟数据。导出器收集静态资源引用，无法推断脚本动态拼接的资源路径。当前不支持 ES 模块脚本、`srcset` 或嵌套 iframe。画板渲染不依赖运行时请求本地 JSON 或访问远程接口。
+- 多页共享的颜色、字号、间距与圆角从 CSS 变量取值。样式依次加载主题、组件、单页覆盖。清单声明 `tokens` 后，未引用主题的画板会在导出时自动加载主题。只改一页时优先在该页限定范围，改共享变量或组件前列出所有引用方。
 - 图标优先使用 SVG，照片和复杂插画可以用位图。同一素材保留一份，按引用复用。缩略图、截图、录屏和用于评审的合辑不写入源目录。
 
 ## 5. 交互清单
@@ -187,7 +191,7 @@ JSON 清单中的路径从项目根目录解析。HTML 的 `href`、`src` 和外
 }
 ```
 
-顶层键是来源画板 ID。`related` 用于展示相关状态。`triggers[].element` 匹配当前画板中的 `data-action` 值，组件展开后必须恰好命中一个元素。Viewer 在点击或键盘激活时执行动作。按钮文案、CSS 类名、DOM 顺序和屏幕坐标都可以变化。
+顶层键是来源画板 ID。`related` 用于展示相关状态。`triggers[].element` 匹配当前画板中的 `data-action` 值，组件展开后必须恰好命中一个元素。可选的 `label` 会补上按钮缺少的 `title`。目标为含明细的图片画板时，`detail` 指向目标的 `details` 键。Viewer 在点击或键盘激活时执行动作。按钮文案、CSS 类名、DOM 顺序和屏幕坐标都可以变化。
 
 | 动作 | 行为 |
 | --- | --- |
@@ -196,28 +200,58 @@ JSON 清单中的路径从项目根目录解析。HTML 的 `href`、`src` 和外
 
 跨画板跳转只在清单中声明。页面不硬编码目标文件路径或改写外层地址。上例的金额输入可在单页直接体验，两个按钮的跨页行为需要 Viewer 绑定。图片画板继续使用 `hotspots[].rect`，HTML 画板使用 `triggers`，同一动作只维护一份定义。
 
+### 表单与结果页
+
+表单内的跳转按钮可用 `data-pass` 列出本次 `go` 需要传递的字段名，以空格分隔。字段使用表单控件的 `name`。在点击处理器中完成格式化，校验失败时调用 `event.preventDefault()` 阻止跳转。接收方使用 `output[data-bind]`，只展示文本。未收到值时保留标签中的示例内容。
+
+```html
+<!-- 输入页的按钮在 flows.json 中绑定到结果页 -->
+<form>
+  <input name="amount" aria-label="金额" value="38.00">
+  <button type="button" data-action="save" data-pass="amount">保存</button>
+</form>
+
+<!-- 结果页 -->
+<p>¥ <output data-bind="amount">38.00</output></p>
+```
+
+只传递评审所需的模拟数据。密码和文件输入不参与传值。参数保留在对应的浏览历史条目内存中，刷新后或分享链接时不携带输入。参考钱迹[手动支出](../examples/qianji/pages/bills/expense.html)和[首笔保存成功](../examples/qianji/pages/bills/first-save.html)。
+
 ## 6. 共享组件与动效
 
 ### 组件
 
 多页复用按钮外观时，用普通 `<link>` 引入同一份 `components/button.css`。结构也相同时，将可复用部分提取为 HTML 片段，例如 `components/tab-bar.html`。片段只包含组件自身的元素，页面使用 `<template data-component="tab-bar"></template>` 标记插入位置。
 
-约定由导出器按 ID 查找片段、展开内容并重写片段内的相对资源路径。页面显式引入所需的组件 CSS。禁止循环引用。组件展开前，浏览器会隐藏 `template` 内容。当前需要直接打开单页查看的设计稿优先使用原生 HTML 和共享 CSS。
+导出器按 ID 查找 `components/<component-id>.html`，展开内容，并从片段所在目录解析资源路径。片段可以嵌套，禁止循环引用。页面显式引入所需的组件 CSS。展开后的 HTML 元素 `id` 和交互 `data-action` 各自需要唯一。可将动作写在各自的按钮上，按钮内仅复用图标片段，参考[播放图标](../examples/sound-isle/components/play.html)。内联 SVG 的 `symbol` 也应使用唯一 ID，例如 `icon-filter`。
 
 ### 动效
 
-`motions.json` 沿用[钱迹动效清单](../examples/qianji/motions.json)的 `items` 和 `featured` 结构。每条记录用 `id`、`name`、`cat`、`src`、`cover` 和 `loop` 表达标识、名称、场景、源文件、封面帧与循环方式。画板用 `data-motion="<motion-id>"` 标记播放位置。播放器由 Viewer 提供，减少动态效果时展示封面帧。动效预览和下载使用同一份源数据。
+`motions.json` 沿用[钱迹动效清单](../examples/qianji/motions.json)的 `items` 和可选的 `featured` 结构。每条记录用 `id`、`name`、`cat`、`src`、`cover` 和 `loop` 表达标识、名称、场景、源文件、封面帧与循环方式。此处 `cover` 为从 0 开始的整数帧号。使用自包含的 Lottie JSON，位图需内嵌。画板用 `data-motion="<motion-id>"` 标记播放位置。播放器由 Viewer 提供，减少动态效果时展示封面帧。动效预览和下载使用同一份源数据。
+
+需要手动重播时，可使用 `<button type="button" data-motion="first-entry" aria-label="重播动效"></button>`。不同时绑定跨页动作。播放完成或启用减少动态效果后，容器具有 `data-finished` 属性，重播时移除。可用 CSS 显示静态插画。
 
 ## 7. Agent 修改与交付检查
+
+CLI 与 MCP 的调用示例见 [Agent 接入](Agent接入.md)。使用 `init` 后项目已有首屏。新增目标画板用 `page add`，将现有入口接到目标用 `page update`。跨页动作和对应 HTML 可以在同一次操作中提交，避免校验时出现缺失绑定。传入的单页 `flow` 只含该页的字段，省略字段保持原值，提供的数组整体替换。
+
+在 Meldiko 仓库根目录安装依赖后，运行以下命令。把 `./pocket` 换成实际设计项目路径。首次生成 HTML 缩略图时需要 Chrome 或 Playwright Chromium，安装说明见[快速体验](../README.md#体验-html-设计稿)。
+
+```sh
+npm run --silent meldiko -- inspect ./pocket --json
+npm run meldiko -- validate ./pocket
+npm run meldiko -- screenshot ./pocket --page expense
+npm run meldiko -- preview ./pocket --page all-bills
+```
 
 1. **读清单。** 从分类和画板 ID 找到源文件，检查相邻状态、主题、组件、素材及出入链接。已有工程保留未涉及的文件和扩展字段。
 2. **控制修改范围。** 例如“把记一笔改成新增支出”只改按钮文案，保留 `data-action="add-expense"` 和原有跳转。全局换色则修改主题变量并检查引用该变量的所有页面。
 3. **检查引用。** 验证 ID 唯一、每张画板只有一个主归属、文件存在、路径在项目内、交互目标有效、元素绑定唯一。检查组件循环、缺失动效和未使用素材。删除旧资源前确认没有其他画板、状态或下载操作引用。
-4. **预览受影响的页面。** 在设计尺寸和窄屏浏览器中检查文字、布局、滚动、焦点及返回路径。接入 Viewer 后，上例应能从“全部账单”进入“记一笔”，输入金额后返回。直接进入“记一笔”也能回到账单。
-5. **交付。** 保留可继续编辑的源码。导出时将装配后的页面、普通脚本、样式、资源和许可放入 `dist/`。复制到另一目录、断网并双击 `index.html` 复测。向用户提供入口、变更范围、实际检查结果和未验证项。工具尚未支持的能力需明确标注。
+4. **预览受影响的页面。** 在设计尺寸和窄屏浏览器中检查文字、布局、滚动、焦点及返回路径。在上例的 `dist/index.html` 中从“全部账单”进入“记一笔”，输入金额后返回。再直接打开 `dist/index.html#page-expense`，点击“返回”也应回到账单。
+5. **交付。** 保留可继续编辑的源码。导出器会整体替换上次生成的 `dist/`，不可在其中存放源文件。将整个目录复制到另一位置、断网并双击 `index.html` 复测，检查第三方许可是否齐全。向用户提供入口、变更范围、实际检查结果和未验证项。
 
 ## 8. 从钱迹图片画板迁移
 
-先用 01 `all-bills`、05 `expense`、36 `first-save`、07 `daily-spending` 验证列表、表单、成功动效和长页。保留画板 ID、编号、分组和外部链接。用 HTML 重建内容后，将该页的 `kind` 从 `image` 改为 `html`，更新 `src`，并将坐标热区替换为元素绑定。逐页比对视觉和交互，验证混合画板之间的跳转。保留尚未迁移的图片和仍被引用的资源。
+钱迹已经迁移 01 `all-bills`、05 `expense`、36 `first-save`、07 `daily-spending`。参考[每日支出](../examples/qianji/pages/bills/daily-spending.html)和[交互清单](../examples/qianji/flows.json)中的日期、分类和商户按钮。后续迁移保留画板 ID、编号、分组、明细参数和外部链接。用 HTML 重建后将 `kind` 改为 `html`，更新 `src`，把坐标热区替换为元素绑定。长页使用原生滚动，移除图片专用的 `scroll` 和旧封面。逐页比对布局，验证双向跳转和滚动恢复。
 
-此迁移依赖通用 Viewer 的 HTML 加载和交互支持。现有 `scripts/sync-qianji.mjs` 仅用于钱迹图片样例，不能用来验证上面的 HTML 示例。
+混合项目使用 `meldiko validate` 和 `meldiko export`。钱迹原版仍需引用的 WebP 与坐标放在专用的 `viewer/baseline/`，按[样例维护说明](../examples/qianji/README.md)同步。该目录只服务于原版回归检查，新项目无需创建。

@@ -1,0 +1,192 @@
+import { posix } from 'node:path'
+import { parse, parseFragment, serialize, type DefaultTreeAdapterTypes as DOM } from 'parse5'
+import postcss from 'postcss'
+import values from 'postcss-value-parser'
+import { check, ProjectFiles, resolveRef, unique } from './files.ts'
+import { id, type Flow, type Page } from './schema.ts'
+
+const mime = new Map(
+  Object.entries({
+    '.css': 'text/css',
+    '.js': 'text/javascript',
+    '.svg': 'image/svg+xml',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.webp': 'image/webp',
+    '.avif': 'image/avif',
+    '.ico': 'image/x-icon',
+    '.woff': 'font/woff',
+    '.woff2': 'font/woff2',
+    '.ttf': 'font/ttf',
+    '.otf': 'font/otf',
+    '.mp3': 'audio/mpeg',
+    '.mp4': 'video/mp4',
+    '.webm': 'video/webm',
+  }),
+)
+
+function attr(el: DOM.Element, name: string) {
+  return el.attrs.find((a) => a.name === name)?.value
+}
+
+// Pack only referenced resources. A sandboxed file: iframe has an opaque origin;
+// relative URLs, local fonts and fetch() cannot be relied on in that context.
+export function compilePage(
+  files: ProjectFiles,
+  page: Page,
+  flow: Flow,
+  motions: Set<string>,
+  tokens?: string,
+) {
+  const dependencies = new Set<string>()
+  const actions: string[] = []
+  const elementIds: string[] = []
+  const labels = new Map(flow.triggers.map(({ element, label }) => [element, label]))
+  const motionIds = new Set<string>()
+  const cache = new Map<string, string>()
+  const mains: DOM.Element[] = []
+  let hasTheme = false
+
+  function read(file: string) {
+    dependencies.add(file)
+    return files.read(file)
+  }
+
+  function resource(owner: string, ref: string, stack: string[], requiredType?: string): string {
+    ref = ref.trim()
+    if (!requiredType && (ref.startsWith('#') || /^data:(image|font|audio|video)\//i.test(ref))) return ref
+    const [path, fragment] = ref.split('#', 2)
+    const file = resolveRef(owner, decodeURIComponent(path.split('?')[0]))
+    const ext = posix.extname(file).toLowerCase()
+    const type = mime.get(ext)
+    check(type && (!requiredType || type === requiredType), owner, `不支持的资源类型 ${ref}`)
+    if (tokens === file) hasTheme = true
+    check(!stack.includes(file), owner, '循环引用 ' + [...stack, file].join(' → '))
+    if (!cache.has(file)) {
+      const raw = read(file)
+      const body = ext === '.css' ? Buffer.from(css(raw.toString(), file, [...stack, file])) : raw
+      cache.set(file, `data:${type};base64,${body.toString('base64')}`)
+    }
+    return cache.get(file)! + (fragment ? '#' + fragment : '')
+  }
+
+  function css(text: string, owner: string, stack: string[]) {
+    const sheet = postcss.parse(text, { from: owner })
+    function rewrite(input: string, isImport = false) {
+      const parsed = values(input)
+      parsed.walk((node) => {
+        if (node.type === 'function' && node.value.toLowerCase() === 'url') {
+          const ref = node.nodes.find((n) => n.type === 'word' || n.type === 'string')
+          check(ref, owner, '无效的 CSS url()')
+          ref.value = resource(owner, ref.value, stack, isImport ? 'text/css' : undefined)
+          return false
+        }
+        if (isImport && node.type === 'string') node.value = resource(owner, node.value, stack, 'text/css')
+      })
+      return parsed.toString()
+    }
+    sheet.walkDecls((d) => {
+      d.value = rewrite(d.value)
+    })
+    sheet.walkAtRules(/^import$/i, (r) => {
+      r.params = rewrite(r.params, true)
+    })
+    return sheet.toString()
+  }
+
+  function visit(parent: DOM.ParentNode, owner: string, stack: string[]) {
+    for (const node of [...parent.childNodes]) {
+      if (!('tagName' in node)) continue
+      const tag = node.tagName
+      const component = attr(node, 'data-component')
+      if (tag === 'template' && component !== undefined) {
+        check(id.safeParse(component).success, owner, `无效组件 ID ${component}`)
+        const file = `components/${component}.html`
+        check(!stack.includes(file), owner, '组件循环引用 ' + [...stack, file].join(' → '))
+        const fragment = parseFragment(read(file).toString())
+        visit(fragment, file, [...stack, file])
+        for (const child of fragment.childNodes) child.parentNode = parent
+        parent.childNodes.splice(parent.childNodes.indexOf(node), 1, ...fragment.childNodes)
+        continue
+      }
+      if (tag === 'main') mains.push(node)
+      const elementId = attr(node, 'id')
+      if (elementId) elementIds.push(elementId)
+      if (tag === 'template') continue
+      check(!['base', 'iframe', 'frame', 'object', 'embed'].includes(tag), owner, `画板不支持 <${tag}>`)
+      check(
+        !(tag === 'meta' && attr(node, 'http-equiv')?.toLowerCase() === 'refresh'),
+        owner,
+        '禁止自动重定向',
+      )
+      const action = attr(node, 'data-action')
+      if (action !== undefined) {
+        actions.push(action)
+        const label = labels.get(action)
+        if (label && attr(node, 'title') === undefined) node.attrs.push({ name: 'title', value: label })
+      }
+      const motion = attr(node, 'data-motion')
+      if (motion !== undefined) {
+        check(motions.has(motion), owner, `动效不存在 ${motion}`)
+        motionIds.add(motion)
+      }
+      if (tag === 'style')
+        for (const text of node.childNodes) {
+          if ('value' in text) text.value = css(text.value, owner, stack)
+        }
+      if (tag === 'script') check(attr(node, 'type') !== 'module', owner, '离线画板需要普通脚本')
+      for (const a of node.attrs) {
+        if (a.name === 'style') a.value = css(a.value, owner, stack)
+        if (a.name === 'srcset') throw new Error(`${owner} · 请使用本地 src 代替 srcset`)
+        if (!['href', 'src', 'poster'].includes(a.name)) continue
+        if (tag === 'a' || tag === 'area') {
+          check(a.value.startsWith('#'), owner, '跨画板跳转请使用 data-action')
+          continue
+        }
+        const type =
+          tag === 'script'
+            ? 'text/javascript'
+            : tag === 'link' && attr(node, 'rel') === 'stylesheet'
+              ? 'text/css'
+              : undefined
+        a.value = resource(owner, a.value, stack, type)
+      }
+      visit(node, owner, stack)
+    }
+  }
+
+  const doc = parse(read(page.src).toString())
+  visit(doc, page.src, [page.src])
+  check(
+    mains.length === 1 && attr(mains[0], 'data-page') === page.id,
+    page.src,
+    `需要唯一的 main[data-page="${page.id}"]`,
+  )
+  unique(actions, page.src + ' data-action')
+  unique(elementIds, page.src + ' HTML id')
+  const triggers = flow.triggers.map((t) => t.element)
+  unique(triggers, page.id + ' triggers')
+  for (const name of triggers) check(actions.includes(name), page.src, `找不到 data-action="${name}"`)
+  for (const name of actions)
+    check(triggers.includes(name), page.src, `未绑定 data-action="${name}"，请检查交互清单`)
+  if (tokens && !hasTheme) {
+    const theme = resource(page.src, posix.relative(posix.dirname(page.src), tokens), [], 'text/css')
+    prependHead(doc, `<link rel="stylesheet" href="${theme}">`)
+  }
+  return { html: serialize(doc), dependencies: [...dependencies], motionIds: [...motionIds] }
+}
+
+function prependHead(doc: DOM.Document, markup: string) {
+  const root = doc.childNodes.find((n) => 'tagName' in n && n.tagName === 'html') as DOM.Element
+  const head = root.childNodes.find((n) => 'tagName' in n && n.tagName === 'head') as DOM.Element
+  head.childNodes.unshift(...parseFragment(head, markup, {}).childNodes)
+}
+
+// Insert the viewer bootstrap before any project script or stylesheet.
+export function injectHead(html: string, markup: string) {
+  const doc = parse(html)
+  prependHead(doc, markup)
+  return serialize(doc)
+}

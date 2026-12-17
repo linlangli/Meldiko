@@ -1,0 +1,7 @@
+{
+  "name": "@meldiko/cli",
+  "private": true,
+  "type": "module",
+  "bin": { "meldiko": "./meldiko.mjs" },
+  "dependencies": { "@meldiko/tools": "*" }
+}

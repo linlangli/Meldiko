@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>发现音乐</title>
+    <link rel="stylesheet" href="../../tokens/theme.css" />
+    <link rel="stylesheet" href="../../components/ui.css" />
+    <style>
+      header {
+        height: 70px;
+      }
+      header span {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        color: var(--soft);
+        font-size: 13px;
+      }
+      header img {
+        width: 23px;
+      }
+      .feature {
+        position: relative;
+        width: 100%;
+        height: 222px;
+        border-radius: 20px;
+        color: white;
+        padding: 19px;
+        background:
+          linear-gradient(transparent 40%, #07182ccc),
+          url(../../assets/illustrations/tides.svg) 50% 44% / cover;
+        display: flex;
+        align-items: flex-end;
+      }
+      .feature b {
+        position: absolute;
+        top: 17px;
+        left: 17px;
+        font-size: 11px;
+        letter-spacing: 1px;
+        background: #16203152;
+        padding: 6px 10px;
+        border-radius: 9px;
+      }
+      .feature strong {
+        font-size: 26px;
+        letter-spacing: 1px;
+      }
+      .feature small {
+        color: #fffe;
+        font-size: 13px;
+      }
+      .feature .play {
+        width: 44px;
+        margin-left: auto;
+      }
+      .albums {
+        display: flex;
+        overflow: auto;
+        gap: 14px;
+        margin: 0 -22px;
+        padding: 0 22px;
+        scrollbar-width: none;
+      }
+      .albums img {
+        width: 130px;
+        border-radius: var(--round);
+        margin-bottom: 9px;
+      }
+      .albums span {
+        font-size: 15px;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <main data-page="discover">
+      <template data-component="status"></template>
+      <header>
+        <h1>发现音乐</h1>
+        <span>
+          <img alt="" src="../../assets/icons/mark.svg" />
+          声屿
+        </span>
+      </header>
+      <div class="feed">
+        <button class="feature" data-action="open-album">
+          <b>今日专辑</b>
+          <span>
+            <strong>潮汐来信</strong>
+            <small>南屿乐队 · 独立摇滚</small>
+          </span>
+          <span class="play"><template data-component="play"></template></span>
+        </button>
+        <h2>为你推荐</h2>
+        <div class="albums">
+          <span>
+            <img src="../../assets/illustrations/woods.svg" alt="" />
+            林间慢行
+            <small>枝叶广播</small>
+          </span>
+          <span>
+            <img src="../../assets/illustrations/dance.svg" alt="" />
+            橘色星期五
+            <small>晚风合唱团</small>
+          </span>
+          <span>
+            <img src="../../assets/illustrations/blue.svg" alt="" />
+            蓝调时刻
+            <small>向北</small>
+          </span>
+        </div>
+        <h2>单曲精选</h2>
+        <button class="song" data-action="open-track">
+          <img src="../../assets/illustrations/tides.svg" alt="" />
+          <span>
+            海面公路
+            <small>南屿乐队</small>
+          </span>
+          <time>04:12</time>
+        </button>
+        <div class="song">
+          <img src="../../assets/illustrations/dance.svg" alt="" />
+          <span>
+            春天练习曲
+            <small>晚风合唱团</small>
+          </span>
+          <time>03:16</time>
+        </div>
+        <div class="song">
+          <img src="../../assets/illustrations/blue.svg" alt="" />
+          <span>
+            河岸
+            <small>向北</small>
+          </span>
+          <time>04:06</time>
+        </div>
+      </div>
+      <template data-component="mini"></template>
+    </main>
+  </body>
+</html>

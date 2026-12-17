@@ -1,0 +1,23 @@
+{
+  "discover": {
+    "related": ["record", "player"],
+    "triggers": [
+      { "element": "open-album", "action": "go", "target": "record" },
+      { "element": "open-player", "action": "go", "target": "player" },
+      { "element": "open-track", "action": "go", "target": "player" }
+    ]
+  },
+  "record": {
+    "related": ["discover", "player"],
+    "triggers": [
+      { "element": "back", "action": "back", "target": "discover" },
+      { "element": "play-album", "action": "go", "target": "player" },
+      { "element": "open-track", "action": "go", "target": "player" },
+      { "element": "open-player", "action": "go", "target": "player" }
+    ]
+  },
+  "player": {
+    "related": ["record", "discover"],
+    "triggers": [{ "element": "back", "action": "back", "target": "record" }]
+  }
+}

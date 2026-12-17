@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>潮汐来信</title>
+    <link rel="stylesheet" href="../../tokens/theme.css" />
+    <link rel="stylesheet" href="../../components/ui.css" />
+    <style>
+      main {
+        background: linear-gradient(#b8d1d6, var(--paper) 56%);
+      }
+      header:after {
+        content: '';
+        width: 36px;
+      }
+      .album {
+        text-align: center;
+        padding-top: 11px;
+      }
+      .album img {
+        width: 194px;
+        margin: 0 auto 22px;
+        border-radius: var(--round);
+        box-shadow: 0 16px 28px -12px #233a57a0;
+      }
+      h1 {
+        font-size: 25px;
+      }
+      .album p {
+        font-size: 14px;
+        color: #44575d;
+        margin: 6px 0 19px;
+      }
+      .row {
+        gap: 12px;
+        padding: 14px 0;
+        border-block: 1px solid #2735391a;
+      }
+      .row small {
+        font-size: 13px;
+        margin: 0 0 0 auto;
+      }
+      .row button {
+        display: flex;
+        align-items: center;
+        padding: 10px 17px 10px 14px;
+        border-radius: 24px;
+        background: var(--ink);
+        color: white;
+        gap: 8px;
+        font-weight: 570;
+        font-size: 14px;
+      }
+      .row svg {
+        width: 16px;
+        height: 16px;
+      }
+      .song {
+        border-bottom: 1px solid #28352a0c;
+        font-weight: 530;
+      }
+      .song[data-action],
+      .song[data-action] i {
+        color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <main data-page="record">
+      <template data-component="status"></template>
+      <header>
+        <button aria-label="返回" data-action="back">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+          >
+            <path d="m15 4-8 8 8 8" />
+          </svg>
+        </button>
+        专辑
+      </header>
+      <div class="feed">
+        <div class="album">
+          <img src="../../assets/illustrations/tides.svg" alt="海边日落与帆船" />
+          <h1>潮汐来信</h1>
+          <p>南屿乐队　·　2026</p>
+        </div>
+        <div class="row">
+          <button data-action="play-album">
+            <template data-component="play"></template>
+            播放全部
+          </button>
+          <small>10 首 · 41 分钟</small>
+        </div>
+        <button data-action="open-track" class="song">
+          <i>01</i>
+          海面公路
+          <time>04:12</time>
+        </button>
+        <div class="song">
+          <i>02</i>
+          夏日尽头
+          <time>03:46</time>
+        </div>
+        <div class="song">
+          <i>03</i>
+          花火与潮汐
+          <time>04:31</time>
+        </div>
+        <div class="song">
+          <i>04</i>
+          八月的信
+          <time>05:19</time>
+        </div>
+        <div class="song">
+          <i>05</i>
+          天亮之前
+          <time>04:18</time>
+        </div>
+        <div class="song">
+          <i>06</i>
+          一座孤岛
+          <time>03:52</time>
+        </div>
+        <div class="song">
+          <i>07</i>
+          蓝色航线
+          <time>04:05</time>
+        </div>
+        <div class="song">
+          <i>08</i>
+          回声海湾
+          <time>03:06</time>
+        </div>
+        <div class="song">
+          <i>09</i>
+          旧梦
+          <time>03:33</time>
+        </div>
+        <div class="song">
+          <i>10</i>
+          等风停
+          <time>04:36</time>
+        </div>
+      </div>
+      <template data-component="mini"></template>
+    </main>
+  </body>
+</html>

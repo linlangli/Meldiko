@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "sound-isle",
+  "name": "声屿",
+  "viewport": { "width": 390, "height": 844 },
+  "tokens": "tokens/theme.css",
+  "icon": "assets/icons/mark.svg",
+  "sections": [
+    {
+      "id": "listen",
+      "name": "音乐",
+      "groups": [
+        { "id": "album", "name": "专辑试听", "pages": ["discover", "record", "player"] }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "id": "discover",
+      "name": "发现音乐",
+      "kind": "html",
+      "src": "pages/listen/discover.html",
+      "note": "点击「潮汐来信」进入专辑。也可以从底部的迷你播放器直接进入播放页，试试两条路径的返回效果。"
+    },
+    {
+      "id": "record",
+      "name": "专辑详情",
+      "kind": "html",
+      "src": "pages/listen/record.html",
+      "note": "向下滚动查看曲目，底部播放器保持固定。点击「海面公路」或底部播放器，返回时保留列表位置。"
+    },
+    {
+      "id": "player",
+      "name": "正在播放",
+      "kind": "html",
+      "src": "pages/listen/player.html",
+      "note": "拖动进度条、切换曲目或收藏。此画板仅模拟播放器状态，不播放实际音频。"
+    }
+  ],
+  "flows": "flows.json"
+}

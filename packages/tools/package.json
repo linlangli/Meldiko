@@ -1,0 +1,11 @@
+{
+  "name": "@meldiko/tools",
+  "private": true,
+  "type": "module",
+  "exports": "./index.ts",
+  "dependencies": {
+    "@meldiko/core": "*",
+    "@meldiko/viewer": "*",
+    "zod": "3.25.76"
+  }
+}
