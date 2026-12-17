@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
+  copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -21,6 +22,7 @@ import { launchBrowser } from '@meldiko/viewer'
 import jsonc from 'jsonc-parser'
 import { parse } from 'smol-toml'
 import { prepare } from '../scripts/setup-profiles.mjs'
+import { payload, writePayload } from '../scripts/plugin.mjs'
 
 const read = (file) => readFileSync(file, 'utf8')
 const skill = realpathSync('skills/meldiko')
@@ -52,8 +54,12 @@ function profile(t) {
     PLAYWRIGHT_BROWSERS_PATH: browsers,
   }
   for (const key of ['CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'GEMINI_CLI_HOME']) delete env[key]
-  function setup(args, expected = 0) {
-    const r = spawnSync(process.execPath, [resolve('scripts/setup.mjs'), ...args], {
+  function setup(args, expected = 0, checkout) {
+    // Never fetch or update the developer's working tree from a test.
+    const entry = checkout
+      ? [join(checkout, 'scripts/setup.mjs')]
+      : [resolve('scripts/setup.mjs'), '--no-update']
+    const r = spawnSync(process.execPath, [...entry, ...args], {
       cwd: home,
       env,
       input: '',
@@ -70,6 +76,107 @@ function write(file, data) {
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, data)
 }
+
+function checkout(t) {
+  const { home, env, setup, current } = profile(t)
+  const upstream = join(home, 'remote')
+  const repo = join(home, 'local checkout')
+  // Route only the fixture's GitHub URL to a local repository, with network transports disabled.
+  const url = 'https://github.com/linlangli/Meldiko.git'
+  for (const key of Object.keys(env)) if (key.startsWith('GIT_')) delete env[key]
+  env.GIT_ALLOW_PROTOCOL = 'file'
+  const git = (cwd, ...args) =>
+    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', ...args], {
+      cwd,
+      env,
+      encoding: 'utf8',
+    }).trim()
+  writePayload(upstream, payload())
+  for (const file of ['setup.mjs', 'plugin.mjs', 'setup-output.mjs', 'update.mjs'])
+    copyFileSync(join('scripts', file), join(upstream, 'scripts', file))
+  write(join(upstream, '.gitignore'), '/meldiko/\n')
+  git(upstream, 'init', '-q', '-b', 'main')
+  git(upstream, 'add', '.')
+  git(upstream, 'commit', '-qm', 'initial')
+  git(home, 'clone', '-q', upstream, repo)
+  git(repo, 'remote', 'set-url', 'origin', url)
+  git(repo, 'config', 'url.' + upstream + '.insteadOf', url)
+  const run = (args = [], status = 0) =>
+    setup(['--client', 'claude', '--root', '设计 空间', ...args], status, repo)
+  return { home, current, upstream, repo, git, run }
+}
+
+test('source setup fast-forwards main and runs the updated installer once without losing flags', (t) => {
+  const { home, current, upstream, repo, git, run } = checkout(t)
+  const local = join(repo, 'meldiko/design.html')
+  write(local, 'private')
+  const entry = join(upstream, 'scripts/setup.mjs')
+  write(entry, read(entry) + '\nconsole.log("updated installer")\n')
+  const asset = 'packages/viewer/static/app.js'
+  write(join(upstream, asset), read(join(upstream, asset)) + '\n// new viewer\n')
+  git(upstream, 'commit', '-qam', 'update')
+  const initial = git(repo, 'rev-parse', 'HEAD')
+  assert.match(run(['--dry-run']), /将先检查 GitHub/)
+  assert.match(run(['--help']), /--no-update/)
+  assert.equal(git(repo, 'rev-parse', 'origin/main'), initial)
+  assert.ok(!existsSync(current))
+  assert.doesNotMatch(run(['--no-update']), /检查 GitHub/)
+  const previous = realpathSync(current)
+  const draft = join(repo, 'draft.txt')
+  write(draft, 'local')
+  assert.match(run([], 1), /未提交/)
+  assert.equal(read(draft), 'local')
+  assert.equal(git(repo, 'rev-parse', 'HEAD'), initial)
+  assert.equal(realpathSync(current), previous)
+  rmSync(draft)
+  const output = run()
+  assert.match(output, /源码已更新/)
+  assert.match(output, /updated installer/)
+  assert.equal(output.match(/检查 GitHub/g).length, 1)
+  assert.equal(git(repo, 'rev-parse', 'HEAD'), git(upstream, 'rev-parse', 'HEAD'))
+  assert.notEqual(realpathSync(current), previous)
+  assert.equal(read(join(current, asset)), read(join(upstream, asset)))
+  assert.equal(
+    JSON.parse(read(join(home, '.claude.json'))).mcpServers.meldiko.args[2],
+    join(home, '设计 空间'),
+  )
+  assert.equal(read(local), 'private')
+  const installed = realpathSync(current)
+  assert.match(run(), /已是最新提交/)
+  assert.equal(realpathSync(current), installed)
+})
+
+test('automatic updates reject unrelated remotes, unavailable GitHub and non-fast-forward histories', (t) => {
+  const { current, upstream, repo, git, run } = checkout(t)
+  git(repo, 'switch', '-qc', 'feature')
+  assert.match(run([], 1), /仅在 main/)
+  git(repo, 'switch', '-q', 'main')
+  git(repo, 'commit', '--allow-empty', '-qm', 'local work')
+  const ahead = git(repo, 'rev-parse', 'HEAD')
+  assert.match(run([], 1), /无法快进/)
+  git(upstream, 'commit', '--allow-empty', '-qm', 'diverged upstream')
+  assert.match(run([], 1), /无法快进/)
+  git(repo, 'config', '--unset', 'url.' + upstream + '.insteadOf')
+  assert.match(run([], 1), /无法拉取/)
+  git(repo, 'remote', 'set-url', 'origin', 'https://github.com/other/Meldiko.git')
+  assert.match(run([], 1), /官方仓库/)
+  assert.equal(git(repo, 'rev-parse', 'HEAD'), ahead)
+  assert.ok(!existsSync(current))
+})
+
+test('a fast-forward cannot replace an ignored local design', (t) => {
+  const { current, upstream, repo, git, run } = checkout(t)
+  const design = 'meldiko/project.json'
+  write(join(repo, design), 'local design')
+  write(join(upstream, design), 'upstream file')
+  git(upstream, 'add', '-f', design)
+  git(upstream, 'commit', '-qm', 'conflicting path')
+  const initial = git(repo, 'rev-parse', 'HEAD')
+  assert.match(run([], 1), /快进更新失败/)
+  assert.equal(read(join(repo, design)), 'local design')
+  assert.equal(git(repo, 'rev-parse', 'HEAD'), initial)
+  assert.ok(!existsSync(current))
+})
 
 test('dry-run and rejected partial installs never write files', (t) => {
   const { setup, home } = profile(t)

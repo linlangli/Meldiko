@@ -40,6 +40,10 @@ MCP 优先使用客户端提供的工作区根目录，多工作区请传对应�
 
 在仓库根目录运行 `npm run setup`，或在 macOS 双击 [install.command](../install.command)。无需预装仓库依赖。传参示例为 `npm run setup -- --client all --dry-run`。旧向导用户可在原仓库中运行相同的安装命令迁移原有链接和配置，使用过自定义工作区时带上原来的 `--root`。
 
+从 GitHub 克隆的仓库每次安装都会检查 `origin` 指向的官方仓库 `linlangli/Meldiko`。在 `main` 分支上有新提交时，安装器只做快进更新，再用原来的参数启动新版安装器。已是最新提交时直接使用当前目录的源码，包括本地修改。`--dry-run` 和 `--help` 不联网、不更新。
+
+需要快进但工作区有改动、本地提交领先或分叉、分支或远程不匹配、拉取失败时，自动更新会停止，原插件仍可使用。处理提示后可重新运行。开发调试或只想安装本地版本时，可运行 `./install.command --no-update` 或 `npm run setup -- --no-update`。跳过 Git 更新后，安装依赖和截图浏览器仍可能需要联网。
+
 维护者运行 `npm run pack:plugin` 即可生成 `dist/meldiko-0.1.0.tgz`，版本号来自 `packages/mcp/package.json`。安装包包含插件入口、运行源码、依赖锁文件、Viewer 静态资源、Skill 和设计规范。安装后无需保留安装包、npx 缓存或仓库。该包可直接分发，使用以上命令无需发布到 npm。
 
 ### 安装位置和维护
@@ -52,7 +56,7 @@ MCP 优先使用客户端提供的工作区根目录，多工作区请传对应�
 
 安装器遵循当前终端的 `CODEX_HOME`、`CLAUDE_CONFIG_DIR` 和 `GEMINI_CLI_HOME`，以计划里打印的路径为准。`CODEX_HOME` 仅改变 Codex 的 MCP 配置位置。默认情况下 Codex 和 Gemini CLI 共享一份 Skill，给其中一个安装后另一个也能发现。MCP 仅写入所选客户端。
 
-- **更新**　重新执行新包的安装命令，指定原来的客户端和工作区。配置中记录 Node 的绝对路径，更换 Node 后也需重跑。所有客户端共用 `~/.meldiko/current` 指向的运行版本。已有会话还可能使用旧版本，退出后可清理 `~/.meldiko/releases/` 里未被 `current` 指向的旧目录。
+- **更新**　Git 仓库直接重跑安装脚本即可。独立安装包和不含 `.git` 的源码压缩包按包内版本安装，更新时需要换用新包。指定原来的客户端和工作区。配置中记录 Node 的绝对路径，更换 Node 后也需重跑。所有客户端共用 `~/.meldiko/current` 指向的运行版本。已有会话还可能使用旧版本，退出后可清理 `~/.meldiko/releases/` 里未被 `current` 指向的旧目录。
 - **备份与冲突**　修改配置前在旁边保存 `*.meldiko-*.bak`，备份可能含私密设置，请仅留在本机。遇到其他同名服务或 Skill 会停止。写入失败时会尝试恢复链接和配置，浏览器缓存和新建工作区会保留。
 - **移除**　在客户端移除 `meldiko` 服务，或删除对应的 `[mcp_servers.meldiko]` 表、`mcpServers.meldiko` 条目。确认没有客户端再使用后，移除表中的 Skill 链接和 `~/.meldiko` 插件目录。保留业务项目中的 `meldiko/` 和已有的设计工作区。
 

@@ -56,6 +56,7 @@ async function main() {
       root: { type: 'string' },
       yes: { type: 'boolean', short: 'y' }, // Compatibility with existing setup commands.
       verbose: { type: 'boolean', short: 'v' },
+      'no-update': { type: 'boolean' },
       'dry-run': { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -65,7 +66,8 @@ async function main() {
   meldiko install [选项]  或在源码目录运行 npm run setup -- [选项]
   --client codex,claude,gemini   可选一个、多个或 all，默认第一个已检测客户端，未检测到时选 Codex
   --root <目录>                  固定工作区，默认使用当前项目的 meldiko/
-  --dry-run                      只显示计划
+  --no-update                    跳过 GitHub 更新，直接安装本地源码
+  --dry-run                      只显示计划，不拉取代码
   --verbose, -v                 显示完整路径、备份文件名和依赖安装日志
   --help, -h                     显示帮助`)
     return
@@ -78,6 +80,15 @@ async function main() {
   if (path !== undefined && !path.trim()) throw new Error('请指定设计工作区。')
   const root = path && resolve(path.replace(/^~(?=[/\\]|$)/, () => home))
   const base = join(home, '.meldiko')
+  // Only a source checkout updates itself. A distributed archive installs its pinned payload.
+  const repo = dirname(import.meta.dirname)
+  if (!values['no-update'] && existsSync(join(repo, '.git'))) {
+    if (values['dry-run']) console.log('  将先检查 GitHub 上的 Meldiko main 分支并快进更新。')
+    else {
+      const { updateCheckout } = await import('./update.mjs')
+      if (updateCheckout(repo, values.verbose)) return
+    }
+  }
   const output = installerOutput(values)
   output.plan(base, root, targets)
   if (values['dry-run']) return
