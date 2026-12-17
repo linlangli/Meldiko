@@ -30,7 +30,7 @@ npx -y file:./meldiko-0.1.0.tgz install --client codex,claude --root "$HOME/设�
 
 ### 设计稿位置
 
-默认每个业务项目维护一套设计，首次创建时生成 `meldiko/project.json`，预览入口为 `meldiko/dist/index.html`。安装时不创建业务目录。写入设计前会自动在业务项目根目录的 `.gitignore` 添加 `/meldiko/`，已有生效规则会保留。只读查询不修改文件。固定工作区模式不会修改工作区以外的文件。Git 已跟踪的文件仍会被跟踪，可用 `git ls-files -- meldiko/` 检查。
+默认每个业务项目维护一套设计，首次创建时生成 `meldiko/project.json`，预览入口为 `meldiko/dist/index.html`。安装时不创建业务目录。设计稿源码和资源随项目一起提交，插件不会创建或修改 `.gitignore`。若旧版曾添加 `/meldiko/`，请移除该规则后再用 `git add meldiko/` 暂存设计稿。可用 `git ls-files -- meldiko/` 检查。
 
 MCP 优先使用客户端提供的工作区根目录，多工作区请传对应的绝对设计路径。没有该能力时，MCP 从服务启动目录、CLI 从调用目录向上寻找 Git 根目录，找不到时使用已存在的设计目录、常见项目清单或当前目录。客户端未在业务项目中启动服务时，可从业务项目里运行 CLI。需要多套独立设计时，MCP 可传 `directory: "walk"` 保存到 `meldiko/walk/`。
 

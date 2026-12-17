@@ -55,7 +55,7 @@ async function directory(value) {
     if (lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink())
       throw new Error('项目目录包含符号链接')
   }
-  return { target, root }
+  return target
 }
 
 const server = new McpServer({ name: 'meldiko', version: '0.1.0' })
@@ -75,8 +75,8 @@ for (const [name, op] of Object.entries(operations)) {
     },
     async (args) => {
       try {
-        const { target, root } = await directory(args.directory)
-        const result = await op.execute({ ...args, directory: target }, root)
+        const target = await directory(args.directory)
+        const result = await op.execute({ ...args, directory: target })
         const content = [{ type: 'text', text: JSON.stringify(result) }]
         if (name === 'screenshot_capture') {
           const png = readFileSync(result.output)

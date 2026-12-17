@@ -1,13 +1,19 @@
 ---
 name: meldiko
-description: 根据业务代码、需求或已有 Meldiko 项目创建和修改 UI 设计稿、可点击原型，校验、截图并交付离线 HTML 预览。
+description: 根据业务代码、需求或已有 Meldiko 项目创建和修改 UI 设计稿、可点击原型，校验、截图并交付离线 HTML 预览。根据 Meldiko 设计稿开发业务页面时，优先复用已有源码和资源。
 ---
 
 # Meldiko
 
-设计稿统一放在当前业务项目根目录的 `meldiko/`。优先用 MCP，确认项目根目录后将 `directory` 设为 `<项目根目录>/meldiko` 绝对路径，单工作区可省略。插件写入前自动忽略 `/meldiko/`，不要强制提交设计稿。若有 `meldiko/project.json` 就继续维护，不重复初始化。仅在用户要求独立多套设计时用子目录。保留用户显式指定的工作区。若客户端未正确传递项目根目录，用文末 CLI 指定项目内的绝对路径，不在插件目录、用户主目录或业务源码目录直接初始化。
+设计稿统一放在当前业务项目根目录的 `meldiko/`。优先用 MCP，确认项目根目录后将 `directory` 设为 `<项目根目录>/meldiko` 绝对路径，单工作区可省略。设计稿源码随项目一起管理。不要将 `meldiko/` 加入忽略规则。用户要求提交项目时一并提交相关设计稿源码和资源。若有 `meldiko/project.json` 就继续维护，不重复初始化。仅在用户要求独立多套设计时用子目录。保留用户显式指定的工作区。若客户端未正确传递项目根目录，用文末 CLI 指定项目内的绝对路径，不在插件目录、用户主目录或业务源码目录直接初始化。
 
 按需读相关需求、路由、组件和主题，沿用品牌和文案，模拟数据脱敏。未经要求不改业务代码。
+
+## 从设计稿开发业务页面
+
+- 用户要求实现或优化业务界面时，先查 `meldiko/project.json`，按需读取对应画板源码、共享组件、主题、资源和交互。保留设计稿源码供后续迭代，不依赖 `dist/` 预览产物。
+- 技术栈兼容时直接复用 HTML、CSS 和适用的 JS，在已有业务组件上按差异调整，避免整页重写。Vue、React 等项目沿用布局和样式，按项目约定转换模板和事件。原生界面复用设计参数、资源和交互规则。
+- 用真实数据、路由和业务逻辑替换模拟数据与原型跳转，保留已有业务行为。运行项目检查，对照画板验证布局和关键交互。
 
 ## 先定位，再增量修改
 
@@ -20,7 +26,7 @@ description: 根据业务代码、需求或已有 Meldiko 项目创建和修改 
 - `project_init` 用稳定英文短 ID、目标 width/height（默认 390×844）和首屏 html。用返回目录定位源码。每页完整 UTF-8 HTML，唯一 `<main data-page="画板ID">`，资源用本地路径。用 `shared_update` 的 component 和 create 新建片段，多页用 `<template data-component="组件ID"></template>` 引用。复用 tokens/theme.css。
 - 先建目标页再添加入口。每个 data-action 对应一个触发器，如 `flow:{"triggers":[{"element":"open","action":"go","target":"detail"}]}`。back 的 target 是直接打开时的回退页。triggers 和 related 数组整体替换。表单传值等细节按需查[规范](../../docs/HTML设计稿规范.md)。
 
-## 交付
+## 设计稿交付
 
 写入已自动校验，直接改文件后用 `project_validate`。只对可信项目执行脚本。按需用 `screenshot_capture` 检查受影响画板，避免重复截图。最后调用 `preview_open` 指定首屏 page，已包含导出，要求打开时传 open:true。验证关键交互，给出可点击的 url、entry 绝对路径、试用建议和限制。仅打包用 `project_export`，交付整个 dist，修改保留在源码。
 

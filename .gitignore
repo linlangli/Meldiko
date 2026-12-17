@@ -6,6 +6,3 @@ examples/*/screenshots/
 
 # Local-only design example
 /examples/qianji/
-
-# Local Meldiko designs
-/meldiko/

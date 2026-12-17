@@ -5,7 +5,6 @@ import { basename, dirname, join, parse } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { z } from 'zod'
-import { protectDesign } from './gitignore.ts'
 import {
   addPage,
   flow,
@@ -265,10 +264,8 @@ function tool<S extends z.AnyZodObject>(
   run: (args: z.output<S>) => Record<string, unknown> | Promise<Record<string, unknown>>,
 ) {
   const readOnly = command === 'inspect' || command === 'validate'
-  async function execute(raw: unknown, workspace?: string) {
-    const args = schema.parse(raw)
-    if (!readOnly) protectDesign(args.directory, workspace)
-    return run(args)
+  async function execute(raw: unknown) {
+    return run(schema.parse(raw))
   }
   return { command, description, schema, execute, readOnly }
 }

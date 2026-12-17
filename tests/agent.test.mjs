@@ -395,14 +395,14 @@ test('default MCP follows client workspace changes and confines writes to its me
   const init = (directory) =>
     client.callTool({ name: 'project_init', arguments: directory ? { directory } : {} })
   assert.equal((await init()).structuredContent.directory, join(a, 'meldiko'))
-  assert.equal(text(join(a, '.gitignore')), '/meldiko/\n')
+  assert.ok(!existsSync(join(a, '.gitignore')))
   folders = [a, b]
   assert.ok((await init()).isError)
   assert.equal((await init(join(b, 'meldiko'))).structuredContent.directory, join(b, 'meldiko'))
   folders = [b]
   assert.ok((await init(join(a, 'meldiko/other'))).isError)
   assert.equal((await init('extra')).structuredContent.directory, join(b, 'meldiko/extra'))
-  assert.equal(text(join(b, '.gitignore')), '/meldiko/\n')
+  assert.ok(!existsSync(join(b, '.gitignore')))
   assert.ok(!existsSync(join(root, 'meldiko')))
   if (process.platform !== 'win32') {
     symlinkSync(a, join(root, 'meldiko'))
@@ -411,7 +411,7 @@ test('default MCP follows client workspace changes and confines writes to its me
   }
 })
 
-test('local designs are ignored before writing and stay private on git add', (t) => {
+test('git add includes design sources and CLI preserves existing ignore rules', (t) => {
   const { root, cli } = workspace(t)
   const git = (...args) => {
     const p = spawnSync('git', args, { cwd: root, encoding: 'utf8' })
@@ -422,34 +422,29 @@ test('local designs are ignored before writing and stay private on git add', (t)
   const file = join(root, '.gitignore')
   writeFileSync(file, '# existing\r\n.env')
   cli(['init'])
-  assert.equal(text(file), '# existing\r\n.env\r\n/meldiko/\r\n')
   cli(['init', 'meldiko/second'])
-  assert.equal(text(file), '# existing\r\n.env\r\n/meldiko/\r\n')
-  git('add', '.')
-  assert.equal(git('ls-files'), '.gitignore')
-  assert.equal(git('check-ignore', 'meldiko/project.json'), 'meldiko/project.json')
-  writeFileSync(file, 'meldiko/\n')
   cli(['page', 'update', '--id', 'home', '--name', 'Updated'])
-  assert.equal(text(file), 'meldiko/\n')
-  writeFileSync(file, '/meldiko/\n!/meldiko/\n')
-  cli(['inspect', '--compact'])
-  assert.equal(text(file), '/meldiko/\n!/meldiko/\n')
+  assert.equal(text(file), '# existing\r\n.env')
+  git('add', '.')
+  const tracked = git('ls-files', 'meldiko').split('\n')
+  assert.ok(tracked.includes('meldiko/project.json'))
+  assert.ok(tracked.includes('meldiko/second/project.json'))
+  assert.ok(tracked.some((path) => path.endsWith('/home.html')))
+  writeFileSync(file, 'meldiko/\n')
   cli(['page', 'update', '--id', 'home', '--name', 'Updated again'])
-  assert.equal(git('check-ignore', 'meldiko/project.json'), 'meldiko/project.json')
+  assert.equal(text(file), 'meldiko/\n')
 })
 
-test('unsafe ignore paths block creation and explicit workspaces never write above their root', async (t) => {
+test('CLI and fixed MCP workspaces leave an unrelated ignore path alone', async (t) => {
   const { root, cli } = workspace(t)
   const file = join(root, '.gitignore')
   const other = join(root, 'other')
   writeFileSync(other, 'untouched')
   if (process.platform === 'win32') mkdirSync(file)
   else symlinkSync(other, file)
-  assert.match(cli(['init'], undefined, 1).error, /gitignore/)
+  cli(['init'])
   assert.equal(text(other), 'untouched')
-  assert.ok(!existsSync(join(root, 'meldiko')))
   const fixed = join(root, 'meldiko')
-  mkdirSync(fixed)
   const call = await connect(t, fixed)
   await call('project_init', { directory: 'sample' })
   assert.equal(text(other), 'untouched')
