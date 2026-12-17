@@ -1,7 +1,17 @@
 import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, join, parse } from 'node:path'
+import { basename, dirname, join, parse, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { z } from 'zod'
@@ -202,6 +212,7 @@ async function openPreview({ directory, page, section, open }: z.output<typeof p
   )
   if (section && !match) throw new Error('分类或分组不存在 ' + section)
   const anchor = page ? 'page-' + findPage(bundle, page).id : (section ?? 'all')
+  ignorePreview(bundle.root)
   const entry = await exportProject(bundle)
   const url = pathToFileURL(entry).href + '#' + anchor
   const result = { ...summary(bundle), entry, url }
@@ -269,6 +280,23 @@ function tool<S extends z.AnyZodObject>(
   }
   return { command, description, schema, execute, readOnly }
 }
+// Keep the rule local to the design, including separate designs under meldiko/.
+function ignorePreview(root: string) {
+  if (!root.split(sep).includes('meldiko')) return
+  const file = join(root, '.gitignore')
+  const stat = lstatSync(file, { throwIfNoEntry: false })
+  if (!stat) {
+    writeFileSync(file, '/dist/\n', { flag: 'wx' })
+    return
+  }
+  if (!stat.isFile() || stat.nlink !== 1) throw new Error('无法安全更新 ' + file)
+  const source = readFileSync(file, 'utf8')
+  if (source.includes('\0')) throw new Error('请使用 UTF-8 编码的 ' + file)
+  if (/^\/?dist\/$/m.test(source)) return
+  const newline = source.includes('\r\n') ? '\r\n' : '\n'
+  appendFileSync(file, (source && !source.endsWith('\n') ? newline : '') + '/dist/' + newline)
+}
+
 export const operations = {
   project_init: tool(
     'init',
@@ -276,6 +304,7 @@ export const operations = {
     init,
     (args) => {
       const bundle = initProject(args.directory, args)
+      ignorePreview(bundle.root)
       return { ...summary(bundle), directory: bundle.root, page: bundle.data.project.pages[0].id }
     },
   ),
@@ -330,6 +359,7 @@ export const operations = {
     project,
     async ({ directory }) => {
       const bundle = loadProject(directory)
+      ignorePreview(bundle.root)
       return { ...summary(bundle), entry: await exportProject(bundle) }
     },
   ),

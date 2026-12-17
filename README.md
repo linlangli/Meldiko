@@ -24,7 +24,7 @@ npx -y file:./meldiko-0.1.0.tgz install
 
 > 用 Meldiko 根据当前项目的路由、页面和主题做一份首页到详情页的可交互设计稿。校验后直接打开首页预览，并把预览链接发给我。
 
-Agent 读取项目上下文，在业务项目根目录生成 `meldiko/`，设计稿源码和资源可随项目一起提交。插件不会修改 `.gitignore`。后续修改复用其中的 `project.json`、画板、主题与组件。你可以继续在对话里修改，或双击 `meldiko/dist/index.html` 离线查看。自定义工作区、升级和移除方式见[Agent 接入](docs/Agent接入.md)。
+Agent 读取项目上下文，在业务项目根目录生成 `meldiko/`，设计稿源码和资源可随项目一起提交。插件在 `meldiko/.gitignore` 中仅添加 `/dist/`，拉取项目后可重新生成预览。后续修改复用其中的 `project.json`、画板、主题与组件。你可以继续在对话里修改，或双击 `meldiko/dist/index.html` 离线查看。自定义工作区、升级和移除方式见[Agent 接入](docs/Agent接入.md)。
 
 ## 体验 HTML 设计稿
 
