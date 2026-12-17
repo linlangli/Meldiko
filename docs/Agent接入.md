@@ -24,9 +24,17 @@ npx -y file:./meldiko-0.1.0.tgz install --client codex,claude --root "$HOME/设�
 ### 让 Agent 根据业务项目生成设计稿
 
 1. 重启所选客户端，在业务项目里开启会话，允许 Agent 阅读相关源码和文档。
-2. 试着说「用 Meldiko 根据当前项目的需求、路由和主题，在 `walk` 里设计首页和详情页，给我可点击的预览并直接打开首页」。
-3. Agent 将可编辑的设计保存在 `~/Meldiko/walk/`，校验和截图后通过 `preview_open` 生成离线 Viewer。指定 `open: true` 会调用系统浏览器。若客户端限制文件链接或无法启动浏览器，双击返回的 `entry` 文件即可。
-4. 继续对话修改设计。交付时复制整个 `walk/dist/`，接收方只需要浏览器。请保留 `dist/` 之外的设计源码以便后续修改。
+2. 试着说「用 Meldiko 根据当前项目的需求、路由和主题，设计首页和详情页，给我可点击的预览并直接打开首页」。
+3. Agent 将可编辑的设计保存在业务项目根目录的 `meldiko/`，校验和截图后通过 `preview_open` 生成离线 Viewer。指定 `open: true` 会调用系统浏览器。若客户端限制文件链接或无法启动浏览器，双击返回的 `entry` 文件即可。
+4. 继续对话修改设计。交付时复制整个 `meldiko/dist/`，接收方只需要浏览器。请保留 `dist/` 之外的设计源码以便后续修改。
+
+### 设计稿位置
+
+默认每个业务项目维护一套设计，首次创建时生成 `meldiko/project.json`，预览入口为 `meldiko/dist/index.html`。安装时不创建业务目录。写入设计前会自动在业务项目根目录的 `.gitignore` 添加 `/meldiko/`，已有生效规则会保留。只读查询不修改文件。固定工作区模式不会修改工作区以外的文件。Git 已跟踪的文件仍会被跟踪，可用 `git ls-files -- meldiko/` 检查。
+
+MCP 优先使用客户端提供的工作区根目录，多工作区请传对应的绝对设计路径。没有该能力时，MCP 从服务启动目录、CLI 从调用目录向上寻找 Git 根目录，找不到时使用已存在的设计目录、常见项目清单或当前目录。客户端未在业务项目中启动服务时，可从业务项目里运行 CLI。需要多套独立设计时，MCP 可传 `directory: "walk"` 保存到 `meldiko/walk/`。
+
+更新插件不会搬移旧文件。要继续使用原集中式工作区，安装时传 `--root "$HOME/Meldiko"` 或原自定义位置。该参数直接指定工作区，不追加 `meldiko/`。
 
 ### 从源码安装和制作分发包
 
@@ -46,17 +54,17 @@ npx -y file:./meldiko-0.1.0.tgz install --client codex,claude --root "$HOME/设�
 
 - **更新**　重新执行新包的安装命令，指定原来的客户端和工作区。配置中记录 Node 的绝对路径，更换 Node 后也需重跑。所有客户端共用 `~/.meldiko/current` 指向的运行版本。已有会话还可能使用旧版本，退出后可清理 `~/.meldiko/releases/` 里未被 `current` 指向的旧目录。
 - **备份与冲突**　修改配置前在旁边保存 `*.meldiko-*.bak`，备份可能含私密设置，请仅留在本机。遇到其他同名服务或 Skill 会停止。写入失败时会尝试恢复链接和配置，浏览器缓存和新建工作区会保留。
-- **移除**　在客户端移除 `meldiko` 服务，或删除对应的 `[mcp_servers.meldiko]` 表、`mcpServers.meldiko` 条目。确认没有客户端再使用后，移除表中的 Skill 链接和 `~/.meldiko` 插件目录。保留 `~/Meldiko` 或自定义工作区里的设计项目。
+- **移除**　在客户端移除 `meldiko` 服务，或删除对应的 `[mcp_servers.meldiko]` 表、`mcpServers.meldiko` 条目。确认没有客户端再使用后，移除表中的 Skill 链接和 `~/.meldiko` 插件目录。保留业务项目中的 `meldiko/` 和已有的设计工作区。
 
 ### 运行方式
 
 MCP 由客户端按需以标准输入输出（stdio）启动，不监听网络端口。工作区可包含多个设计，`directory` 指向其中的一个。工作区外路径和穿过符号链接的子目录会被拒绝。导出和截图会执行画板脚本，请只处理可信项目。
 
-插件自带 CLI，例如 `node "$HOME/.meldiko/current/packages/cli/meldiko.mjs" inspect "$HOME/Meldiko/walk" --json`。下文的 `npm run` 开发示例需在源码仓库根目录运行，先执行一次 `npm ci`。
+插件自带 CLI，例如 `node "$HOME/.meldiko/current/packages/cli/meldiko.mjs" inspect --compact --json`。下文的 `npm run` 开发示例需在源码仓库根目录运行，先执行一次 `npm ci`。
 
 ## 接口对照
 
-所有操作都接受项目目录。CLI 将目录放在命令后，MCP 用 `directory` 字段，均默认为当前工作目录或服务工作区。CLI 参数使用连字符，MCP 使用驼峰命名，例如 `--section-name` 对应 `sectionName`。
+所有操作都接受项目目录。CLI 将目录放在命令后，MCP 用 `directory` 字段，省略时默认使用项目根目录下的 `meldiko/`，显式 CLI 路径仍相对调用目录解析。CLI 参数使用连字符，MCP 使用驼峰命名，例如 `--section-name` 对应 `sectionName`。
 
 | CLI | MCP 工具 | 输入与结果 |
 | --- | --- | --- |
@@ -122,4 +130,4 @@ npm run --silent meldiko -- preview ./walk --page home
 }
 ```
 
-最后调用 `project_validate` 和 `project_export`，复制整个 `walk/dist/` 后断网打开 `index.html`。更完整的版式与交互可参考[声屿](../examples/sound-isle/project.json)。
+最后调用 `project_validate` 和 `project_export`，复制整个 `meldiko/dist/` 后断网打开 `index.html`。更完整的版式与交互可参考[声屿](../examples/sound-isle/project.json)。

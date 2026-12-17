@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
-import { failure, operations } from '@meldiko/tools'
+import { join } from 'node:path'
+import { failure, operations, projectRoot } from '@meldiko/tools'
 
 const help = `Meldiko · HTML 设计稿
   meldiko init [目录] [--id 项目ID] [--name 名称] [--width 390 --height 844] [--page home --page-name 首页]
@@ -14,7 +15,7 @@ const help = `Meldiko · HTML 设计稿
   meldiko screenshot [目录] --page 画板ID [--output 相对路径.png] [--width 宽 --height 高] [--scale 1|2|3]
   meldiko export [目录]
 
-所有命令均支持 --json，目录默认为当前目录。
+所有命令均支持 --json，目录默认为项目根目录下的 meldiko/。
 init 和 page add 可以用 --section、--group 选择位置，用 --section-name、--group-name 指定新名称。
 init 也支持 --html。--html 和 --flow 接受文件路径、内联内容或 -（标准输入）。
 preview 默认返回本地 URL，指定 --open 时用系统浏览器打开。`
@@ -59,7 +60,7 @@ function parse() {
   const op = Object.values(operations).find((o) => o.command === command)
   if (!op || positionals.length > 1) throw new Error(help)
   if (Object.values(values).filter((v) => v === '-').length > 1) throw new Error('标准输入只能用于一个参数')
-  const input = { directory: positionals[0] ?? '.' }
+  const input = { directory: positionals[0] ?? join(projectRoot(), 'meldiko') }
   for (const [flag, value] of Object.entries(values)) {
     if (flag === 'json') continue
     const key = flag.replace(/-([a-z])/g, (_, c) => c.toUpperCase())

@@ -64,7 +64,7 @@ async function main() {
     console.log(`Meldiko · 一键安装 Agent 插件（Skill、MCP、CLI、Viewer 和截图依赖）
   meldiko install [选项]  或在源码目录运行 npm run setup -- [选项]
   --client codex,claude,gemini   可选一个、多个或 all，默认第一个已检测客户端，未检测到时选 Codex
-  --root <目录>                  MCP 设计工作区，默认 ~/Meldiko
+  --root <目录>                  固定工作区，默认使用当前项目的 meldiko/
   --dry-run                      只显示计划
   --verbose, -v                 显示完整路径、备份文件名和依赖安装日志
   --help, -h                     显示帮助`)
@@ -74,9 +74,9 @@ async function main() {
   if (major < 22 || (major === 22 && minor < 18)) throw new Error('请使用 Node.js 22.18 或更高版本。')
   const targets =
     values.client === undefined ? [clients.find(detected) ?? clients[0]] : selectClients(values.client)
-  const path = values.root ?? '~/Meldiko'
-  if (!path.trim()) throw new Error('请指定设计工作区。')
-  const root = resolve(path.replace(/^~(?=[/\\]|$)/, () => home))
+  const path = values.root
+  if (path !== undefined && !path.trim()) throw new Error('请指定设计工作区。')
+  const root = path && resolve(path.replace(/^~(?=[/\\]|$)/, () => home))
   const base = join(home, '.meldiko')
   const output = installerOutput(values)
   output.plan(base, root, targets)

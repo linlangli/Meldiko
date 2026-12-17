@@ -1,9 +1,11 @@
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { homedir } from 'node:os'
+import { basename, dirname, join, parse } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { z } from 'zod'
+import { protectDesign } from './gitignore.ts'
 import {
   addPage,
   flow,
@@ -20,9 +22,29 @@ import {
 } from '@meldiko/core'
 import { exportProject, screenshot } from '@meldiko/viewer'
 
+// Without a client-supplied workspace, prefer the enclosing repository over nested packages.
+export function projectRoot(cwd = process.cwd()) {
+  let fallback
+  for (let dir = cwd; dir !== parse(dir).root && dir !== homedir(); dir = dirname(dir)) {
+    if (existsSync(join(dir, '.git'))) return dir
+    if (basename(dir) === 'meldiko' && existsSync(join(dir, 'project.json'))) return dirname(dir)
+    if (existsSync(join(dir, 'meldiko/project.json'))) return dir
+    if (
+      !fallback &&
+      ['package.json', 'pyproject.toml', 'Cargo.toml', 'go.mod', 'pom.xml'].some((file) =>
+        existsSync(join(dir, file)),
+      )
+    )
+      fallback = dir
+  }
+  if (cwd === homedir() || cwd === parse(cwd).root)
+    throw new Error('请在业务项目目录中启动 Meldiko 或显式指定工作区')
+  return fallback ?? cwd
+}
+
 const project = z
   .object({
-    directory: z.string().min(1).default('.').describe('含 project.json 的项目目录，初始化时为目标目录'),
+    directory: z.string().min(1).default('.').describe('默认项目根目录下的 meldiko/，可指定其中的子目录'),
   })
   .strict()
 const name = z.string().trim().min(1)
@@ -242,7 +264,13 @@ function tool<S extends z.AnyZodObject>(
   schema: S,
   run: (args: z.output<S>) => Record<string, unknown> | Promise<Record<string, unknown>>,
 ) {
-  return { command, description, schema, execute: async (raw: unknown) => run(schema.parse(raw)) }
+  const readOnly = command === 'inspect' || command === 'validate'
+  async function execute(raw: unknown, workspace?: string) {
+    const args = schema.parse(raw)
+    if (!readOnly) protectDesign(args.directory, workspace)
+    return run(args)
+  }
+  return { command, description, schema, execute, readOnly }
 }
 export const operations = {
   project_init: tool(

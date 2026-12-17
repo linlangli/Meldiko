@@ -1,29 +1,52 @@
 #!/usr/bin/env node
 import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { homedir } from 'node:os'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
-import { failure, operations } from '@meldiko/tools'
+import { failure, operations, projectRoot } from '@meldiko/tools'
 
 const { values } = parseArgs({
-  options: { root: { type: 'string', default: '.' }, help: { type: 'boolean', short: 'h' } },
+  options: { root: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
 })
 if (values.help) {
-  console.log('meldiko-mcp [--root 工作区目录] · 使用标准输入输出提供 Meldiko 项目工具')
+  console.log('meldiko-mcp [--root 工作区目录] · 默认使用当前项目根目录下的 meldiko/')
   process.exit(0)
 }
-const configured = resolve(values.root)
-const root = realpathSync(configured)
-if (!statSync(root).isDirectory()) throw new Error('MCP 工作区必须是目录')
+const fixed = values.root === undefined ? undefined : resolve(values.root)
+if (fixed && !statSync(fixed).isDirectory()) throw new Error('MCP 工作区必须是目录')
 
-// Absolute paths returned to a client may use the canonical root, e.g. /private/tmp on macOS.
-function directory(value) {
-  const candidate = resolve(configured, value)
-  const outside = (part) => part === '..' || part.startsWith('..' + sep) || isAbsolute(part)
-  let sub = relative(configured, candidate)
-  if (outside(sub)) sub = relative(root, candidate)
-  if (outside(sub)) throw new Error('项目目录超出 MCP 工作区')
+function inside(base, path) {
+  const part = relative(base, path)
+  return part !== '..' && !part.startsWith('..' + sep) && !isAbsolute(part)
+}
+
+// Resolve on each call: a client may change workspaces without restarting stdio.
+async function workspace(value) {
+  if (fixed) return fixed
+  if (!server.server.getClientCapabilities()?.roots) return projectRoot()
+  const { roots } = await server.server.listRoots()
+  const folders = roots.filter((r) => r.uri.startsWith('file:')).map((r) => fileURLToPath(r.uri))
+  if (folders.length === 1) return folders[0]
+  const selected = folders.filter((dir) => isAbsolute(value) && inside(join(dir, 'meldiko'), value))
+  if (selected.length !== 1) throw new Error('请指定客户端工作区内唯一的 <项目根目录>/meldiko 绝对路径')
+  return selected[0]
+}
+
+async function directory(value) {
+  const configured = await workspace(value)
+  const root = realpathSync(configured)
+  if (!fixed && (root === dirname(root) || root === realpathSync(homedir())))
+    throw new Error('请打开具体的业务项目，不能在用户主目录或磁盘根目录创建画板')
+  const base = fixed ? root : join(root, 'meldiko')
+  // Accept project-relative meldiko/ as well as paths relative to the design folder.
+  const local = !fixed && /^meldiko(?:[\\/]|$)/.test(value)
+  let candidate = resolve(local ? root : base, value)
+  if (isAbsolute(value) && inside(configured, value)) candidate = resolve(root, relative(configured, value))
+  if (!inside(base, candidate)) throw new Error('项目目录超出 MCP 工作区')
+  const sub = relative(root, candidate)
   let target = root
   for (const part of sub.split(sep).filter(Boolean)) {
     if (['.git', 'node_modules', 'dist'].includes(part.toLowerCase()))
@@ -32,19 +55,18 @@ function directory(value) {
     if (lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink())
       throw new Error('项目目录包含符号链接')
   }
-  return target
+  return { target, root }
 }
 
 const server = new McpServer({ name: 'meldiko', version: '0.1.0' })
 for (const [name, op] of Object.entries(operations)) {
-  const readOnlyHint = ['project_inspect', 'project_validate'].includes(name)
   server.registerTool(
     name,
     {
       description: op.description,
       inputSchema: op.schema,
       annotations: {
-        readOnlyHint,
+        readOnlyHint: op.readOnly,
         destructiveHint: ['page_update', 'project_export', 'preview_open', 'screenshot_capture'].includes(
           name,
         ),
@@ -53,7 +75,8 @@ for (const [name, op] of Object.entries(operations)) {
     },
     async (args) => {
       try {
-        const result = await op.execute({ ...args, directory: directory(args.directory) })
+        const { target, root } = await directory(args.directory)
+        const result = await op.execute({ ...args, directory: target }, root)
         const content = [{ type: 'text', text: JSON.stringify(result) }]
         if (name === 'screenshot_capture') {
           const png = readFileSync(result.output)

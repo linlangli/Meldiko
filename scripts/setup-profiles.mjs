@@ -55,10 +55,9 @@ function configure(id, file, source, server, checkout) {
       'url' in old ||
       'httpUrl' in old ||
       !Array.isArray(old.args) ||
-      old.args.length !== 3 ||
+      !(old.args.length === 1 || (old.args.length === 3 && old.args[1] === '--root')) ||
       (old.args[0] !== server.args[0] &&
-        (!checkout || old.args[0] !== join(checkout, 'packages/mcp/meldiko-mcp.mjs'))) ||
-      old.args[1] !== '--root'
+        (!checkout || old.args[0] !== join(checkout, 'packages/mcp/meldiko-mcp.mjs')))
     ) {
       throw new Error(`存在其他同名 MCP 服务 meldiko，未覆盖 ${file}`)
     }

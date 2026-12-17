@@ -49,9 +49,10 @@ async function checkMcp(server) {
 }
 
 export async function preparePlugin({ targets, root, current, output, checkout }) {
+  const args = root ? ['--root', root] : []
   const server = {
     command: process.execPath,
-    args: [join(current, 'packages/mcp/meldiko-mcp.mjs'), '--root', root],
+    args: [join(current, 'packages/mcp/meldiko-mcp.mjs'), ...args],
   }
   const source = join(current, 'skills/meldiko')
   const runtime = join(import.meta.dirname, '..')
@@ -59,10 +60,10 @@ export async function preparePlugin({ targets, root, current, output, checkout }
   output.working('正在验证截图浏览器…')
   await checkBrowser(output)
   output.working('正在连接 MCP…')
-  mkdirSync(root, { recursive: true })
+  if (root) mkdirSync(root, { recursive: true })
   const count = await checkMcp({
     ...server,
-    args: [join(runtime, 'packages/mcp/meldiko-mcp.mjs'), '--root', root],
+    args: [join(runtime, 'packages/mcp/meldiko-mcp.mjs'), ...args],
   })
   output.done(3, `MCP 已连接，发现 ${count} 个工具`)
   return changes

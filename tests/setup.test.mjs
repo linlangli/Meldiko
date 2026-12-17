@@ -77,7 +77,7 @@ test('dry-run and rejected partial installs never write files', (t) => {
   assert.match(preview, /安装预览/)
   assert.match(preview, /仅预览/)
   assert.doesNotMatch(preview, /安装完成|安装进度/)
-  assert.ok(preview.includes(join(home, 'Meldiko')))
+  assert.match(preview, /当前项目根目录下的 meldiko/)
   for (const flag of ['--only', '--skip-browser']) assert.match(setup([flag], 1), /Unknown option/)
   assert.match(setup(['--client', 'unknown', '-y'], 1), /选择/)
   assert.deepEqual(readdirSync(home), [])
@@ -158,7 +158,10 @@ test('plugin respects custom profile locations and existing symlinks', (t) => {
   for (const parent of [env.CLAUDE_CONFIG_DIR, join(home, '.agents'), join(env.GEMINI_CLI_HOME, '.agents')])
     assert.equal(realpathSync(join(parent, 'skills/meldiko')), installed)
   if (process.platform !== 'win32') assert.ok(lstatSync(config).isSymbolicLink())
-  assert.equal(parse(read(config)).mcp_servers.meldiko.args[2], join(home, 'Meldiko'))
+  assert.deepEqual(parse(read(config)).mcp_servers.meldiko.args, [
+    join(home, '.meldiko/current/packages/mcp/meldiko-mcp.mjs'),
+  ])
+  assert.ok(!existsSync(join(home, 'Meldiko')))
   assert.ok(existsSync(join(env.GEMINI_CLI_HOME, '.gemini/settings.json')))
   assert.ok(existsSync(join(env.CLAUDE_CONFIG_DIR, '.claude.json')))
   assert.equal(existsSync(join(home, '.codex')), false)
@@ -241,17 +244,23 @@ test('distributed plugin works without its archive or checkout and opens the gen
   assert.ok(existsSync(join(current, 'docs/HTML设计稿规范.md')))
   const config = parse(read(join(home, '.codex/config.toml'))).mcp_servers.meldiko
   assert.equal(config.args[0], join(current, 'packages/mcp/meldiko-mcp.mjs'))
+  const repo = join(home, '业务项目')
+  const cwd = join(repo, 'src', 'ui')
+  mkdirSync(cwd, { recursive: true })
+  mkdirSync(join(repo, '.git'))
+  write(join(repo, 'src/package.json'), '{}')
+  assert.ok(!existsSync(join(repo, 'meldiko')))
   const client = new Client({ name: 'plugin-test', version: '1.0.0' })
   await client.connect(
     new StdioClientTransport({
       ...config,
-      cwd: home,
+      cwd,
       env: { HOME: home, PLAYWRIGHT_BROWSERS_PATH: browsers },
     }),
   )
   t.after(() => client.close())
   async function call(name, args = {}) {
-    const result = await client.callTool({ name, arguments: { directory: 'trip', ...args } })
+    const result = await client.callTool({ name, arguments: args })
     assert.equal(result.isError, undefined, result.content[0].text)
     return result.structuredContent
   }
@@ -259,9 +268,17 @@ test('distributed plugin works without its archive or checkout and opens the gen
     name: '旅行',
     html: '<!doctype html><main data-page="home"><button onclick="this.textContent=\'已收藏\'">收藏路线</button></main>',
   })
-  assert.equal((await call('project_validate')).pages, 1)
+  assert.ok(existsSync(join(repo, 'meldiko/project.json')))
+  assert.ok(!existsSync(join(cwd, 'meldiko')))
+  assert.equal((await call('project_validate', { directory: 'meldiko' })).pages, 1)
+  assert.equal((await call('project_validate', { directory: join(repo, 'meldiko') })).pages, 1)
+  for (const directory of ['..', repo, join(home, 'other', 'meldiko')]) {
+    const denied = await client.callTool({ name: 'project_init', arguments: { directory } })
+    assert.ok(denied.isError)
+    assert.match(denied.content[0].text, /超出/)
+  }
   const { entry, url } = await call('preview_open', { page: 'home' })
-  assert.equal(entry, join(home, 'Meldiko/trip/dist/index.html'))
+  assert.equal(entry, join(repo, 'meldiko/dist/index.html'))
   assert.match(url, /#page-home$/)
   const assets = join(current, 'skills/meldiko/assets')
   assert.ok(existsSync(join(assets, 'meldiko.png')))
@@ -270,8 +287,8 @@ test('distributed plugin works without its archive or checkout and opens the gen
     // Simulate a desktop without open/xdg-open. The CLI must still deliver the offline file.
     const json = execFileSync(
       process.execPath,
-      [join(current, 'packages/cli/meldiko.mjs'), 'preview', join(home, 'Meldiko/trip'), '--open', '--json'],
-      { cwd: home, env: { ...env, PATH: home }, encoding: 'utf8' },
+      [join(current, 'packages/cli/meldiko.mjs'), 'preview', '--open', '--json'],
+      { cwd, env: { ...env, PATH: home }, encoding: 'utf8' },
     )
     const fallback = JSON.parse(json)
     assert.equal(fallback.opened, false)

@@ -28,7 +28,7 @@ export function installerOutput({ verbose, 'dry-run': preview }) {
       )
       field('客户端      ', targets.map((c) => c.name).join('、'))
       field('插件目录    ', short(base))
-      field('设计工作区  ', short(root))
+      field('设计工作区  ', root ? short(root) : '当前项目根目录下的 meldiko/（首次创建设计时生成）')
       if (targets.length === 1 || detailed) {
         for (const client of targets) {
           if (targets.length > 1) console.log('\n  ' + style('bold', client.name))

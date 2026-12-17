@@ -18,6 +18,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { ListRootsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { addPage, initProject, loadProject, updatePage } from '@meldiko/core'
@@ -376,4 +377,80 @@ test('local clones share components and theme and keep links, without sending th
   assert.match(theme, /20px/)
   await shared({ theme: { '--invalid': 'red; color:blue' } }, true)
   assert.equal(cli(['inspect', directory, '--theme']).source, theme)
+})
+
+test('default MCP follows client workspace changes and confines writes to its meldiko folder', async (t) => {
+  const { root } = workspace(t)
+  const a = join(root, 'one'),
+    b = join(root, 'two')
+  mkdirSync(a)
+  mkdirSync(b)
+  let folders = [a]
+  const client = new Client({ name: 'root-test', version: '1.0.0' }, { capabilities: { roots: {} } })
+  client.setRequestHandler(ListRootsRequestSchema, async () => ({
+    roots: folders.map((path) => ({ uri: pathToFileURL(path).href })),
+  }))
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [serverPath], cwd: root }))
+  t.after(() => client.close())
+  const init = (directory) =>
+    client.callTool({ name: 'project_init', arguments: directory ? { directory } : {} })
+  assert.equal((await init()).structuredContent.directory, join(a, 'meldiko'))
+  assert.equal(text(join(a, '.gitignore')), '/meldiko/\n')
+  folders = [a, b]
+  assert.ok((await init()).isError)
+  assert.equal((await init(join(b, 'meldiko'))).structuredContent.directory, join(b, 'meldiko'))
+  folders = [b]
+  assert.ok((await init(join(a, 'meldiko/other'))).isError)
+  assert.equal((await init('extra')).structuredContent.directory, join(b, 'meldiko/extra'))
+  assert.equal(text(join(b, '.gitignore')), '/meldiko/\n')
+  assert.ok(!existsSync(join(root, 'meldiko')))
+  if (process.platform !== 'win32') {
+    symlinkSync(a, join(root, 'meldiko'))
+    folders = [root]
+    assert.match((await init('blocked')).content[0].text, /符号链接/)
+  }
+})
+
+test('local designs are ignored before writing and stay private on git add', (t) => {
+  const { root, cli } = workspace(t)
+  const git = (...args) => {
+    const p = spawnSync('git', args, { cwd: root, encoding: 'utf8' })
+    assert.equal(p.status, 0, p.stderr)
+    return p.stdout.trim()
+  }
+  git('init', '-q')
+  const file = join(root, '.gitignore')
+  writeFileSync(file, '# existing\r\n.env')
+  cli(['init'])
+  assert.equal(text(file), '# existing\r\n.env\r\n/meldiko/\r\n')
+  cli(['init', 'meldiko/second'])
+  assert.equal(text(file), '# existing\r\n.env\r\n/meldiko/\r\n')
+  git('add', '.')
+  assert.equal(git('ls-files'), '.gitignore')
+  assert.equal(git('check-ignore', 'meldiko/project.json'), 'meldiko/project.json')
+  writeFileSync(file, 'meldiko/\n')
+  cli(['page', 'update', '--id', 'home', '--name', 'Updated'])
+  assert.equal(text(file), 'meldiko/\n')
+  writeFileSync(file, '/meldiko/\n!/meldiko/\n')
+  cli(['inspect', '--compact'])
+  assert.equal(text(file), '/meldiko/\n!/meldiko/\n')
+  cli(['page', 'update', '--id', 'home', '--name', 'Updated again'])
+  assert.equal(git('check-ignore', 'meldiko/project.json'), 'meldiko/project.json')
+})
+
+test('unsafe ignore paths block creation and explicit workspaces never write above their root', async (t) => {
+  const { root, cli } = workspace(t)
+  const file = join(root, '.gitignore')
+  const other = join(root, 'other')
+  writeFileSync(other, 'untouched')
+  if (process.platform === 'win32') mkdirSync(file)
+  else symlinkSync(other, file)
+  assert.match(cli(['init'], undefined, 1).error, /gitignore/)
+  assert.equal(text(other), 'untouched')
+  assert.ok(!existsSync(join(root, 'meldiko')))
+  const fixed = join(root, 'meldiko')
+  mkdirSync(fixed)
+  const call = await connect(t, fixed)
+  await call('project_init', { directory: 'sample' })
+  assert.equal(text(other), 'untouched')
 })
