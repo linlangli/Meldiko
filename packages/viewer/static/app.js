@@ -48,11 +48,11 @@ function pageLink(id) {
 
 function buildGallery() {
   document.title = project.name + ' · Meldiko'
+  const icon = el('link')
+  icon.rel = 'icon'
+  icon.href = project.icon ? media(project.icon) : 'viewer/meldiko.svg'
+  document.head.append(icon)
   if (project.icon) {
-    const icon = el('link')
-    icon.rel = 'icon'
-    icon.href = media(project.icon)
-    document.head.append(icon)
     const logo = el('img')
     logo.alt = ''
     logo.src = icon.href

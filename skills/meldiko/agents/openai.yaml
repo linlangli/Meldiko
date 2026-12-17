@@ -1,3 +1,6 @@
 interface:
   display_name: "Meldiko"
   short_description: "创建和修改可交互的 HTML 设计稿，校验资源并导出离线预览"
+  icon_small: "./assets/meldiko.png"
+  icon_large: "./assets/meldiko.svg"
+  brand_color: "#5544DB"

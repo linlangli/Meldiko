@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Meldiko">
+  <defs>
+    <linearGradient id="tile" x2=".8" y2="1">
+      <stop stop-color="#816AFF"/>
+      <stop offset=".62" stop-color="#5544DB"/>
+      <stop offset="1" stop-color="#382AAE"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="0" y1="1" x2=".85" y2=".2">
+      <stop stop-color="#A4A1FF"/>
+      <stop offset="1" stop-color="#F5F4FF"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="31" fill="url(#tile)"/>
+  <path fill="#62F0D2" d="M85 48H107V99H101C91 99 85 93 85 83Z"/>
+  <path fill="url(#fold)" d="M51 66 85 35Q91 29 98 29Q107 29 107 39V55L72 87Q64 94 56 87L51 82Z"/>
+  <path fill="white" d="M21 99V40Q21 29 32 29Q39 29 45 35L77 65V76Q77 82.5 72 87Q64 94 56 87L43 75V83C43 93 37 99 27 99Z"/>
+</svg>

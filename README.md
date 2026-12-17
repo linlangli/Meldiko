@@ -1,24 +1,32 @@
+<img src="skills/meldiko/assets/meldiko.svg" width="84" height="84" alt="Meldiko" />
+
 # Meldiko
 
 **Meldiko 是面向 AI Agent 的本地 UI 设计工具。** 用户用自然语言提出需求，在浏览器里查看设计稿、试用交互并给出反馈。Agent 负责生成和修改 HTML、CSS、组件与交互清单。
 
 例如，用户提出“把记账按钮改成紫色”。Agent 先确认修改范围，再修改单页样式或共享组件，检查受影响的画板，交付更新后的浏览入口。用户无需安装设计软件、操作图层或编辑代码。
 
-## 安装 MCP 和 Skill
+## 一条命令安装 Agent 插件
 
-准备好 Node.js 22.18 或更高版本和 npm。在仓库根目录运行安装向导，macOS 也可以双击 [install.command](install.command)。
+准备好 Node.js 22.18 或更高版本、npm 和一个 Agent 客户端。拿到 `meldiko-0.1.0.tgz` 后，在安装包所在目录运行以下命令。
 
 ```sh
-npm run setup
+npx -y file:./meldiko-0.1.0.tgz install
 ```
 
-选择 Codex、Claude Code 或 Gemini CLI，可多选。默认同时安装 MCP 和 Skill，将设计工作区设为 `~/Meldiko`。确认后，向导会补齐仓库依赖、检查截图浏览器、验证 MCP 工具并写入用户配置。只想先看安装计划，可以运行 `npm run setup -- --dry-run --client all`。
+已有源码时，在仓库根目录直接运行 `npm run setup` 即可，macOS 也可双击 [install.command](install.command)。给其他人分发时，用 `npm run pack:plugin` 生成 `dist/meldiko-0.1.0.tgz`，只需发送这一个文件。
 
-安装后保留仓库目录，重启客户端，试着说「用 Meldiko 在 walk 项目里做一个旅行手记首页，给我可点击的预览」。安装位置、单独安装和移除步骤见[Agent 接入](docs/Agent接入.md)。
+安装器按 Codex、Claude Code、Gemini CLI 的顺序选择首个检测到的客户端，未检测到时默认 Codex。可在安装命令末尾加 `--client claude` 或 `--client all` 指定目标。它会将 Skill、MCP、CLI、Viewer 和运行依赖一起装到 `~/.meldiko`，检查截图浏览器，必要时下载 Chromium。首次安装通常需要联网。配置完成后可移走安装包和源码仓库。
+
+重启客户端，在自己的项目目录里试试这句话。
+
+> 用 Meldiko 根据当前项目的路由、页面和主题做一份首页到详情页的可交互设计稿。校验后直接打开首页预览，并把预览链接发给我。
+
+Agent 读取项目上下文，默认将设计源码保存在 `~/Meldiko/<设计项目>/`。你可以继续在对话里修改，或双击 `dist/index.html` 离线查看。自定义工作区、升级和移除方式见[Agent 接入](docs/Agent接入.md)。
 
 ## 体验 HTML 设计稿
 
-只体验样例时可以跳过安装向导。在仓库根目录运行以下命令，已通过向导安装依赖时可跳过 `npm ci`。
+在源码仓库根目录运行以下命令。仓库开发依赖与插件运行目录相互独立。
 
 ```sh
 npm ci
@@ -63,7 +71,7 @@ npm run check
 
 ## 开发进度
 
-通用 Viewer 已支持 HTML 与图片画板混排、共享组件、主题、导航搜索、跨页传值、滚动恢复、动效和离线导出。CLI 和 MCP 共用 8 个操作。Skill 和 MCP 服务随仓库源码提供。
+通用 Viewer 已支持 HTML 与图片画板混排、共享组件、主题、导航搜索、跨页传值、滚动恢复、动效和离线导出。CLI 和 MCP 共用 8 个操作。Skill、MCP 服务和本地运行环境通过同一个插件安装。
 
 - [Agent 生成 HTML 设计稿的文件规范](docs/HTML设计稿规范.md) 定义项目目录、画板源码、共享样式、交互绑定和交付检查，附两张画板的完整示例。
 - [系统设计](docs/系统设计.md) 说明用户、Agent、Viewer、Skill 和 MCP 的职责，以及从图片画板逐步迁移到 HTML 的计划。

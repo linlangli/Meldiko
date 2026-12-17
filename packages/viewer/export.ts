@@ -176,6 +176,7 @@ async function build(bundle: Bundle, out: string) {
     await browser?.close()
   }
 
+  put('viewer/meldiko.svg', readFileSync(new URL('../../skills/meldiko/assets/meldiko.svg', import.meta.url)))
   const index = readFileSync(join(staticDir, 'index.html'), 'utf8')
   const title = project.name.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
   put(

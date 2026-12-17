@@ -110,10 +110,9 @@ nav,
   letter-spacing: -0.85px;
   font-weight: 720;
 }
-.brand svg {
+.brand img {
   width: 29px;
   height: 29px;
-  color: var(--accent);
 }
 #project {
   font-size: 16px;
@@ -581,7 +580,7 @@ dialog::backdrop {
     font-size: 14px;
     gap: 14px;
   }
-  .brand svg {
+  .brand img {
     width: 23px;
     height: 23px;
   }

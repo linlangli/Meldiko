@@ -11,6 +11,7 @@
   },
   "scripts": {
     "setup": "node scripts/setup.mjs",
+    "pack:plugin": "node scripts/pack-plugin.mjs",
     "meldiko": "node packages/cli/meldiko.mjs",
     "mcp": "node packages/mcp/meldiko-mcp.mjs",
     "demo": "npm run meldiko -- export examples/sound-isle",

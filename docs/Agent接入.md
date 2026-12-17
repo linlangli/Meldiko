@@ -2,33 +2,37 @@
 
 用户通过浏览器查看设计。Agent 可以直接改工作区里的源文件，也可以通过 CLI 或 MCP 新建项目、增改画板、检查与交付。两种接口使用相同的项目格式和校验逻辑。
 
-## 引导安装
+## 安装 Meldiko Agent 插件
 
-需要 Node.js 22.18 或更高版本和 npm。进入 Meldiko 仓库，运行 `npm run setup` 或 `node scripts/setup.mjs`。macOS 用户也可以双击 [install.command](../install.command)。无需先运行 `npm ci`。
-
-1. 选择已安装的客户端。输入 `1,2` 可同时选择 Codex 和 Claude Code，输入 `all` 可选择全部。直接回车会选第一个检测到的客户端，未检测到时默认选 Codex。
-2. 选择 MCP 和 Skill、仅 MCP 或仅 Skill。Skill 提供工作流程，也可独立配合 CLI 使用。MCP 让客户端直接调用下方 8 个工具。
-3. 安装 MCP 时选择设计工作区，默认 `~/Meldiko`。建议使用存放设计项目的专用目录，例如 `~/Meldiko/walk` 对应 `directory: "walk"`。缺少的目录会自动创建。
-4. 核对安装计划，输入 `n` 取消或回车确认。向导会补齐 npm 依赖、检查本机 Chromium 或 Chrome，必要时下载 Playwright Chromium。安装 MCP 时会先启动临时进程，验证工具列表，再写入客户端配置。
-5. 重启所选客户端并新建会话，确认能找到 `meldiko`。试着让 Agent 在 `walk` 中创建一个旅行手记首页，校验后返回预览链接。客户端要求确认工具权限时，按实际使用范围授权。
-
-### 常用命令
+准备 Node.js 22.18 或更高版本、npm 和一个支持的客户端。将安装包放在任意目录，在该目录执行一次命令。
 
 ```sh
-# 只看安装目标和路径
-npm run setup -- --client all --dry-run
-
-# 自动安装到指定客户端和工作区
-npm run setup -- --client codex,claude --root "$HOME/设计项目" --yes
-
-# 仅安装 Skill，跳过浏览器检查与下载
-npm run setup -- --client gemini --only skill --skip-browser --yes
-
-# 仅安装 MCP
-npm run setup -- --client codex --only mcp --yes
+npx -y file:./meldiko-0.1.0.tgz install
 ```
 
-`--yes` 接受指定参数和其余默认值。`--dry-run` 仅显示计划，实际安装时才解析已有配置、检查冲突和验证工具。`--skip-browser` 适合已备好浏览器或稍后再安装的环境。运行 `npm run setup -- --help` 可查看全部选项。
+默认按 Codex、Claude Code、Gemini CLI 的顺序选择首个检测到的客户端，未检测到时使用 Codex。以下命令分别展示只查看计划和指定多个客户端的用法。
+
+```sh
+npx -y file:./meldiko-0.1.0.tgz install --client all --dry-run
+npx -y file:./meldiko-0.1.0.tgz install --client codex,claude --root "$HOME/设计项目"
+```
+
+`--client` 接受 `codex`、`claude`、`gemini`、用逗号分隔的组合或 `all`。`--dry-run` 只显示路径和计划，不修改客户端和插件目录。安装时默认显示四步进度，用户目录简写为 `~`。加上 `--verbose` 或 `-v` 可查看完整路径、备份文件名和详细安装日志。
+
+首次安装会按锁文件安装生产依赖，并实际截图验证已有 Playwright Chromium 或 Chrome。截图失败时自动下载 Chromium 并重试。请确保 npm 和浏览器下载源可访问。安装器验证 Skill 并启动临时 MCP 进程检查 8 个工具，成功后才启用插件和写入配置。
+
+### 让 Agent 根据业务项目生成设计稿
+
+1. 重启所选客户端，在业务项目里开启会话，允许 Agent 阅读相关源码和文档。
+2. 试着说「用 Meldiko 根据当前项目的需求、路由和主题，在 `walk` 里设计首页和详情页，给我可点击的预览并直接打开首页」。
+3. Agent 将可编辑的设计保存在 `~/Meldiko/walk/`，校验和截图后通过 `preview_open` 生成离线 Viewer。指定 `open: true` 会调用系统浏览器。若客户端限制文件链接或无法启动浏览器，双击返回的 `entry` 文件即可。
+4. 继续对话修改设计。交付时复制整个 `walk/dist/`，接收方只需要浏览器。请保留 `dist/` 之外的设计源码以便后续修改。
+
+### 从源码安装和制作分发包
+
+在仓库根目录运行 `npm run setup`，或在 macOS 双击 [install.command](../install.command)。无需预装仓库依赖。传参示例为 `npm run setup -- --client all --dry-run`。旧向导用户可在原仓库中运行相同的安装命令迁移原有链接和配置，使用过自定义工作区时带上原来的 `--root`。
+
+维护者运行 `npm run pack:plugin` 即可生成 `dist/meldiko-0.1.0.tgz`，版本号来自 `packages/mcp/package.json`。安装包包含插件入口、运行源码、依赖锁文件、Viewer 静态资源、Skill 和设计规范。安装后无需保留安装包、npx 缓存或仓库。该包可直接分发，使用以上命令无需发布到 npm。
 
 ### 安装位置和维护
 
@@ -38,36 +42,17 @@ npm run setup -- --client codex --only mcp --yes
 | Claude Code | [`~/.claude.json`](https://code.claude.com/docs/en/mcp) | [`~/.claude/skills/meldiko`](https://code.claude.com/docs/en/skills) |
 | Gemini CLI | [`~/.gemini/settings.json`](https://geminicli.com/docs/tools/mcp-server/) | [`~/.agents/skills/meldiko`](https://geminicli.com/docs/cli/skills/) |
 
-向导遵循当前终端的 `CODEX_HOME`、`CLAUDE_CONFIG_DIR` 和 `GEMINI_CLI_HOME`，以计划里打印的路径为准。`CODEX_HOME` 仅改变 Codex 的 MCP 配置位置。默认情况下 Codex 和 Gemini CLI 共享一份 Skill，给其中一个安装后另一个也能发现。MCP 仅写入所选客户端。
+安装器遵循当前终端的 `CODEX_HOME`、`CLAUDE_CONFIG_DIR` 和 `GEMINI_CLI_HOME`，以计划里打印的路径为准。`CODEX_HOME` 仅改变 Codex 的 MCP 配置位置。默认情况下 Codex 和 Gemini CLI 共享一份 Skill，给其中一个安装后另一个也能发现。MCP 仅写入所选客户端。
 
-- **更新**　Skill 链接到当前仓库，MCP 记录 Node 和服务入口的绝对路径。请保留仓库位置。更换 Node 或设计工作区后，带上新的 `--root` 重新运行。相同配置会跳过，遇到其他同名服务或 Skill 会停止。
-- **备份**　修改已有配置前会在旁边保存 `*.meldiko-*.bak`，备份可能含私密设置，请仅留在本机。若配置写入失败，向导会尝试撤回本次配置与链接改动。已安装的依赖、浏览器和新建目录会保留。
-- **移除或搬迁**　在客户端移除 `meldiko` 服务，或只删除对应的 `[mcp_servers.meldiko]` 表、`mcpServers.meldiko` 条目。确认没有其他客户端使用后，移除表中的 `meldiko` 目录链接，保留仓库中的 `skills/meldiko` 和设计项目。若要搬迁，再从新仓库位置运行向导。
+- **更新**　重新执行新包的安装命令，指定原来的客户端和工作区。配置中记录 Node 的绝对路径，更换 Node 后也需重跑。所有客户端共用 `~/.meldiko/current` 指向的运行版本。已有会话还可能使用旧版本，退出后可清理 `~/.meldiko/releases/` 里未被 `current` 指向的旧目录。
+- **备份与冲突**　修改配置前在旁边保存 `*.meldiko-*.bak`，备份可能含私密设置，请仅留在本机。遇到其他同名服务或 Skill 会停止。写入失败时会尝试恢复链接和配置，浏览器缓存和新建工作区会保留。
+- **移除**　在客户端移除 `meldiko` 服务，或删除对应的 `[mcp_servers.meldiko]` 表、`mcpServers.meldiko` 条目。确认没有客户端再使用后，移除表中的 Skill 链接和 `~/.meldiko` 插件目录。保留 `~/Meldiko` 或自定义工作区里的设计项目。
 
-## 手动接入其他客户端
+### 运行方式
 
-在 Meldiko 仓库根目录运行 `npm ci`，使用 Node.js 22.18 或更高版本。截图和自动缩略图优先使用 Playwright Chromium，也可使用本机 Chrome。缺少时运行 `npx playwright install chromium`。导出和截图期间会执行画板脚本，只对可信设计项目运行。
+MCP 由客户端按需以标准输入输出（stdio）启动，不监听网络端口。工作区可包含多个设计，`directory` 指向其中的一个。工作区外路径和穿过符号链接的子目录会被拒绝。导出和截图会执行画板脚本，请只处理可信项目。
 
-- **Skill**　主文件为 [skills/meldiko/SKILL.md](../skills/meldiko/SKILL.md)。仓库中的 `.agents/skills/meldiko` 是指向它的相对符号链接。若客户端未发现 Skill，可以直接指定主文件。Skill 可单独配合 CLI 使用。
-- **CLI**　在仓库内用 `npm run --silent meldiko -- <命令>`。在其他目录也可以使用 `node /绝对路径/packages/cli/meldiko.mjs <命令>`，相对路径从调用目录解析。添加 `--json` 可获得机器可读结果。`--help` 列出参数。
-- **MCP**　使用标准输入输出（stdio）。将下方配置中的两个路径替换成实际的 Meldiko 源码目录和已存在的设计工作区。工作区可包含多个项目，`directory` 指向其中的一个项目。配置只需在使用 MCP 的客户端设置。
-
-```json
-{
-  "mcpServers": {
-    "meldiko": {
-      "command": "node",
-      "args": [
-        "/绝对路径/Meldiko/packages/mcp/meldiko-mcp.mjs",
-        "--root",
-        "/绝对路径/设计工作区"
-      ]
-    }
-  }
-}
-```
-
-若客户端以独立表单配置服务，分别填写命令和参数。可以在仓库内用 `npm run --silent mcp -- --root /绝对路径/设计工作区` 启动同一进程，启动后等待客户端发送协议消息。省略 `--root` 时使用启动目录。服务不打开网络端口，不自动修改客户端配置。工作区外路径和穿过符号链接的子目录会被拒绝。
+插件自带 CLI，例如 `node "$HOME/.meldiko/current/packages/cli/meldiko.mjs" inspect "$HOME/Meldiko/walk" --json`。下文的 `npm run` 开发示例需在源码仓库根目录运行，先执行一次 `npm ci`。
 
 ## 接口对照
 
@@ -80,7 +65,7 @@ npm run setup -- --client codex --only mcp --yes
 | `page add` | `page_add` | 必填画板 `id`。可传 `name`、`note`、`html` 和 `flow`。没有 HTML 时生成起始页。 |
 | `page update` | `page_update` | 必填已有 HTML 画板 `id`。只修改给出的 `name`、`note`、`html` 或 `flow`。名称是总览标题，正文和页面标题写在 HTML 里。 |
 | `validate` | `project_validate` | 检查清单、归属、引用、交互和组件，返回数量与 `warnings`。不会自动清理文件。 |
-| `preview` | `preview_open` | 重新导出并返回 `entry` 和 `url`。可选 `page` 或 `section`（分类或分组 ID）。`--open` 或 `open: true` 会在服务所在机器打开浏览器。 |
+| `preview` | `preview_open` | 重新导出并返回 `entry` 和 `url`。可选 `page` 或 `section`（分类或分组 ID）。`--open` 或 `open: true` 会在服务所在机器请求打开浏览器。启动失败时保留链接和入口，返回 `opened: false` 和提示。 |
 | `screenshot` | `screenshot_capture` | 必填 `page`。按当前源码渲染首屏，支持 `width`、`height` 和 `scale`（1 至 3）。返回文件位置和实际像素尺寸，MCP 另附 PNG 内容。 |
 | `export` | `project_export` | 生成可独立移动的 `dist/` 并返回 `entry`。重新导出会整体替换已生成目录。 |
 

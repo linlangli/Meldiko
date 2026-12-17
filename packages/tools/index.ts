@@ -113,13 +113,22 @@ async function openPreview({ directory, page, section, open }: z.output<typeof p
   const anchor = page ? 'page-' + findPage(bundle, page).id : (section ?? 'all')
   const entry = await exportProject(bundle)
   const url = pathToFileURL(entry).href + '#' + anchor
-  if (open) {
+  const result = { ...summary(bundle), entry, url }
+  if (!open) return result
+  try {
     const launch = promisify(execFile)
     if (process.platform === 'darwin') await launch('open', [url])
     else if (process.platform === 'win32') await launch('rundll32.exe', ['url.dll,FileProtocolHandler', url])
     else await launch('xdg-open', [url])
+    return { ...result, opened: true }
+  } catch {
+    // The export succeeded even if the host has no desktop or default browser.
+    return {
+      ...result,
+      opened: false,
+      warnings: [...result.warnings, '无法自动打开浏览器，请双击 ' + entry],
+    }
   }
-  return { ...summary(bundle), entry, url }
 }
 
 async function capture({ directory, page, width, height, scale, output }: z.output<typeof shot>) {

@@ -4,6 +4,7 @@ import {
   lstatSync,
   mkdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   renameSync,
   statSync,
@@ -41,7 +42,7 @@ function tomlBlock(server, eol) {
     .replaceAll('\n', eol)
 }
 
-function configure(id, file, source, server) {
+function configure(id, file, source, server, checkout) {
   const key = id === 'codex' ? 'mcp_servers' : 'mcpServers'
   const data = decode(id, file, source)
   if (!object(data) || (key in data && !object(data[key])))
@@ -55,7 +56,8 @@ function configure(id, file, source, server) {
       'httpUrl' in old ||
       !Array.isArray(old.args) ||
       old.args.length !== 3 ||
-      old.args[0] !== server.args[0] ||
+      (old.args[0] !== server.args[0] &&
+        (!checkout || old.args[0] !== join(checkout, 'packages/mcp/meldiko-mcp.mjs'))) ||
       old.args[1] !== '--root'
     ) {
       throw new Error(`存在其他同名 MCP 服务 meldiko，未覆盖 ${file}`)
@@ -97,13 +99,13 @@ function configure(id, file, source, server) {
 
 const stat = (file) => lstatSync(file, { throwIfNoEntry: false })
 
-function planConfig({ id, config }, server) {
+function planConfig({ id, config }, server, checkout) {
   const file = stat(config) ? realpathSync(config) : config
   if (stat(file) && !statSync(file).isFile()) throw new Error(`配置路径不是文件 ${file}`)
   const original = stat(file) ? readFileSync(file, 'utf8') : null
-  const updated = configure(id, file, original ?? '', server)
+  const updated = configure(id, file, original ?? '', server, checkout)
   if (updated === original) return
-  return (undo) => {
+  return (undo, backups) => {
     mkdirSync(dirname(file), { recursive: true })
     // An open client may have changed the file while Chromium was installing.
     if ((stat(file) ? readFileSync(file, 'utf8') : null) !== original)
@@ -113,7 +115,7 @@ function planConfig({ id, config }, server) {
     const options = { flag: 'wx', mode: 0o600 }
     if (original !== null) {
       writeFileSync(backup, original, options)
-      console.log('  已备份 ' + backup)
+      backups.push(backup)
     }
     writeFileSync(temp, updated, options)
     try {
@@ -123,49 +125,59 @@ function planConfig({ id, config }, server) {
       throw error
     }
     undo.push(() => (original === null ? unlinkSync(file) : renameSync(backup, file)))
-    console.log('✓ 已配置 MCP  ' + file)
   }
 }
 
-function planSkill({ skills, id }, source) {
+function planSkill({ skills, id }, source, checkout) {
+  const same = (path) => existsSync(path) && existsSync(source) && realpathSync(path) === realpathSync(source)
   const dest = join(skills, 'meldiko')
   if (id !== 'claude') {
     // Gemini prioritizes .agents/skills over .gemini/skills on the same profile.
     const other = join(skills, '../../.gemini/skills/meldiko')
-    if (stat(other) && (!existsSync(other) || realpathSync(other) !== realpathSync(source)))
-      throw new Error(`存在其他同名 Skill，请先检查 ${other}`)
+    if (stat(other) && !same(other)) throw new Error(`存在其他同名 Skill，请先检查 ${other}`)
   }
+  let old
   if (stat(dest)) {
-    if (existsSync(dest) && realpathSync(dest) === realpathSync(source)) return
-    throw new Error(`存在其他同名 Skill，未覆盖 ${dest}`)
+    if (same(dest) || (stat(dest).isSymbolicLink() && readlinkSync(dest) === source)) return
+    // Only migrate the exact symlink created by the old wizard in this checkout.
+    if (!checkout || !stat(dest).isSymbolicLink() || readlinkSync(dest) !== join(checkout, 'skills/meldiko'))
+      throw new Error(`存在其他同名 Skill，未覆盖 ${dest}`)
+    old = readlinkSync(dest)
   }
   return (undo) => {
     mkdirSync(skills, { recursive: true })
-    if (existsSync(dest) && realpathSync(dest) === realpathSync(source)) return
-    symlinkSync(source, dest, process.platform === 'win32' ? 'junction' : 'dir')
+    if (same(dest)) return
+    const link = (target) => symlinkSync(target, dest, process.platform === 'win32' ? 'junction' : 'dir')
+    if (old) {
+      if (!stat(dest)?.isSymbolicLink() || readlinkSync(dest) !== old) throw new Error('Skill 已变化 ' + dest)
+      unlinkSync(dest)
+      undo.push(() => link(old))
+    }
+    link(source)
     undo.push(() => unlinkSync(dest))
-    console.log('✓ 已链接 Skill  ' + dest)
   }
 }
 
-export function prepare(targets, source, server) {
-  if (source && !readFileSync(join(source, 'SKILL.md'), 'utf8').includes('name: meldiko')) {
+export function prepare(targets, source, server, { runtime, checkout } = {}) {
+  const skill = runtime ? join(runtime, 'skills/meldiko') : source
+  if (!readFileSync(join(skill, 'SKILL.md'), 'utf8').includes('name: meldiko')) {
     throw new Error('缺少有效的 Meldiko Skill。')
   }
   const changes = []
   const linked = new Set()
   for (const client of targets) {
-    if (source && !linked.has(client.skills)) {
-      changes.push(planSkill(client, source))
+    if (!linked.has(client.skills)) {
+      changes.push(planSkill(client, source, checkout))
       linked.add(client.skills)
     }
-    if (server) changes.push(planConfig(client, server))
+    changes.push(planConfig(client, server, checkout))
   }
   return () => {
     const undo = []
+    const backups = []
     try {
-      for (const change of changes) change?.(undo)
-      if (!undo.length) console.log('✓ 已是最新配置，无需更改')
+      for (const change of changes) change?.(undo, backups)
+      return { changed: undo.length > 0, backups }
     } catch (error) {
       for (const restore of undo.reverse()) {
         try {
