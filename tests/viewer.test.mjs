@@ -103,6 +103,63 @@ test('the documented project exports without image-only fields, actions and hist
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
 })
 
+test('detail keeps the original viewport and separates the board and controls across resizes', async (t) => {
+  for (const viewport of [
+    { width: 1500, height: 940 },
+    { width: 1024, height: 1366 },
+    { width: 402, height: 874 },
+  ]) {
+    const { root, put, open } = pocket(t)
+    const project = JSON.parse(readFileSync(join(root, 'project.json'), 'utf8'))
+    put('project.json', { ...project, viewport, name: 'Design'.repeat(12) })
+    const { page, frame } = await open(1904)
+    await page.locator('#tile-all-bills').click()
+    await frame.locator('button').waitFor()
+    for (const [width, height] of [
+      [1904, 1144],
+      [3440, 1440],
+      [1440, 1040],
+      [1025, 768],
+      [1024, 768],
+      [768, 1024],
+      [390, 844],
+      [1280, 720],
+    ]) {
+      await page.setViewportSize({ width, height })
+      const { board, aside, scrollWidth, stage } = await page.evaluate(async () => {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        const rect = (selector) => document.querySelector(selector).getBoundingClientRect().toJSON()
+        return {
+          board: rect('#board'),
+          stage: rect('#stage'),
+          aside: rect('aside'),
+          scrollWidth: document.documentElement.scrollWidth,
+        }
+      })
+      const context = `board ${viewport.width}×${viewport.height} at ${width}×${height}`
+      assert.equal(scrollWidth, width, context)
+      assert.ok(board.left >= 0 && board.right <= width && aside.left >= 0 && aside.right <= width, context)
+      const stacked = width <= 710 || (viewport.width > 710 && width <= 1024)
+      if (stacked) assert.ok(board.bottom + 16 <= aside.top, context)
+      else assert.ok(board.right + 16 <= aside.left, context)
+      const scale = Math.min(1, stage.width / viewport.width, stage.height / viewport.height)
+      assert.ok(Math.abs(board.width - viewport.width * scale) < 1, context)
+      assert.ok(Math.abs(board.height - viewport.height * scale) < 1, context)
+      if (width === 1440 && viewport.width === 402) assert.equal(board.width, 402)
+      if (width === 3440 && viewport.width === 1500) assert.equal(board.width, 1500)
+    }
+    assert.deepEqual(
+      await frame.locator('body').evaluate(() => ({ width: innerWidth, height: innerHeight })),
+      viewport,
+    )
+    await page.locator('#next').click()
+    await frame.locator('input').waitFor()
+    await page.locator('#prev').click()
+    await frame.locator('button').click()
+    await frame.locator('input').waitFor()
+  }
+})
+
 test('reusable controls, responsive preview, local scripts and nested scroll restoration', async (t) => {
   const { page, frame, url } = await fixture(t, 'examples/sound-isle').open()
   assert.equal(await page.locator('.tile').count(), 3)

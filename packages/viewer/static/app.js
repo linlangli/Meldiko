@@ -58,7 +58,7 @@ function buildGallery() {
     logo.src = icon.href
     $('project').append(logo)
   }
-  $('project').append(project.name)
+  $('project').append(el('span', project.name))
   $('find').querySelector('kbd').textContent = navigator.platform.includes('Mac') ? '⌘ K' : 'Ctrl K'
   for (const section of project.sections) {
     const node = el('section'),
@@ -144,8 +144,8 @@ function jump(node, head, smooth = false) {
 
 function resize() {
   if (!active) return
-  const stage = $('stage')
-  const ratio = Math.min(stage.clientWidth / width, stage.clientHeight / height, 1)
+  const stage = $('stage').getBoundingClientRect()
+  const ratio = Math.min(stage.width / width, stage.height / height, 1)
   board.style.transform = 'translate(-50%, -50%) scale(' + ratio + ')'
 }
 const layout = document.documentElement.style
@@ -269,6 +269,7 @@ function render(fresh = false) {
   frame = null
   board.replaceChildren()
   detail.hidden = !active
+  document.body.classList.toggle('wide-detail', Boolean(active) && width > 710)
   gallery.hidden = Boolean(active)
   $('find').hidden = Boolean(active)
   $('home').hidden = !active

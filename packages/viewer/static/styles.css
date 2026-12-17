@@ -75,9 +75,15 @@ small {
   font-size: 13px;
   color: var(--muted);
 }
+.wide-detail {
+  --sidebar: clamp(300px, 22vw, 420px);
+  --gap: clamp(24px, 3vw, 52px);
+  --gutter: clamp(24px, 3vw, 64px);
+  --wrap-width: max(1440px, calc(var(--board-width) + var(--sidebar) + var(--gap) + 2 * var(--gutter)));
+}
 .wrap {
-  max-width: 1440px;
-  padding-inline: clamp(20px, 5.6vw, 96px);
+  max-width: var(--wrap-width, 1440px);
+  padding-inline: var(--gutter, clamp(20px, 5.6vw, 96px));
   margin: auto;
 }
 #bar {
@@ -115,10 +121,15 @@ nav,
   height: 29px;
 }
 #project {
+  max-width: 30vw;
   font-size: 16px;
   gap: 8px;
   font-weight: 600;
   white-space: nowrap;
+}
+#project span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 #project:before {
   content: '';
@@ -291,14 +302,15 @@ kbd {
 }
 #detail {
   display: grid;
-  grid-template-columns: minmax(320px, auto) minmax(290px, 420px);
-  gap: clamp(32px, 6vw, 100px);
+  grid-template-columns: minmax(0, var(--board-width)) var(--sidebar, clamp(300px, 30vw, 420px));
+  gap: var(--gap, clamp(32px, 6vw, 100px));
   justify-content: center;
   align-items: center;
   padding-block: 34px;
 }
 #stage {
-  width: min(var(--board-width), 50vw);
+  /* The grid reserves space for the sidebar before the board is scaled. */
+  width: min(100%, var(--board-width));
   height: clamp(360px, calc(100dvh - var(--bar) - 70px), var(--board-height));
   justify-self: center;
   position: relative;
@@ -526,6 +538,16 @@ dialog::backdrop {
     grid-template-columns: repeat(min(var(--columns, 3), 3), minmax(0, 1fr));
   }
 }
+@media (max-width: 1024px) {
+  .wide-detail #detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wide-detail #stage {
+    height: auto;
+    aspect-ratio: var(--ratio);
+    max-height: calc(100dvh - 112px);
+  }
+}
 @media (max-width: 880px) {
   .brand span,
   #find span {
@@ -548,9 +570,6 @@ dialog::backdrop {
     grid-template-columns: 1fr 1fr;
     gap: 24px;
   }
-  #stage {
-    width: min(100%, var(--board-width));
-  }
   .pager label {
     margin-left: 0;
   }
@@ -569,7 +588,6 @@ dialog::backdrop {
     display: none;
   }
   #project {
-    max-width: 30vw;
     overflow: hidden;
     font-size: 14px;
   }
