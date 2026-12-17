@@ -18,6 +18,31 @@ const project = json('project.json')
 assert.equal(project.schemaVersion, 1, '不支持的清单版本')
 const flows = json(project.flows)
 const motions = json(project.motions)
+// The standalone image viewer is the migration reference. Keep only the old
+// artwork and geometry here. Destinations still come from the live flow map.
+const baseline = json('viewer/baseline/boards.json')
+const migrated = project.pages.filter((page) => page.kind === 'html')
+assert.deepEqual(
+  Object.keys(baseline).sort(),
+  migrated.map((page) => page.id).sort(),
+  '图片基线与 HTML 画板不匹配',
+)
+for (const page of migrated) {
+  const { id } = page
+  source(page.src)
+  const { regions, ...image } = baseline[id]
+  const { triggers, related } = flows[id]
+  assert.deepEqual(
+    Object.keys(regions).sort(),
+    triggers.map((t) => t.element).sort(),
+    `${id} 旧热区与新交互不匹配`,
+  )
+  Object.assign(page, image, { kind: 'image' })
+  flows[id] = {
+    related,
+    hotspots: triggers.map(({ element, ...action }) => ({ ...regions[element], ...action })),
+  }
+}
 const pages = new Map(project.pages.map((p) => [p.id, p]))
 assert.equal(pages.size, project.pages.length, '画板 ID 重复')
 assert.equal(new Set(project.pages.map((p) => p.number)).size, pages.size, '画板编号重复')
@@ -66,10 +91,13 @@ for (const [id, page] of pages) {
     )
   }
 }
-for (const entry of readdirSync(join(root, 'assets'), { recursive: true, withFileTypes: true })) {
-  if (!entry.isFile() || entry.name === '.DS_Store') continue
-  const path = relative(root, join(entry.parentPath, entry.name)).split(sep).join('/')
-  assert(files.has(path), `未引用资源: ${path}`)
+// The core validates HTML-only resources such as SVG illustrations separately.
+for (const dir of ['assets/screens', 'assets/states', 'assets/motions', 'assets/share', 'viewer/baseline']) {
+  for (const entry of readdirSync(join(root, dir), { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || entry.name === '.DS_Store') continue
+    const path = relative(root, join(entry.parentPath, entry.name)).split(sep).join('/')
+    assert(files.has(path), `未引用资源: ${path}`)
+  }
 }
 
 const output = join(root, 'viewer/data.js')
