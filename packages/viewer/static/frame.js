@@ -1,6 +1,87 @@
 // Runs inside the sandbox. Only the focused frame can activate a parent action.
 ;(() => {
   const send = (type, value) => parent.postMessage({ meldiko: type, value }, '*')
+  let picking = false,
+    highlighted
+  function highlight(el) {
+    if (highlighted === el) return
+    highlighted?.removeAttribute('data-meldiko-highlight')
+    highlighted = el
+    highlighted?.setAttribute('data-meldiko-highlight', '')
+  }
+  function candidate(event) {
+    const el = event.target
+    const control = !event.altKey && el.closest('button,a,[data-action],[role=button]')
+    return (control || el).closest('[data-meldiko-ref]')
+  }
+  function pick(event) {
+    const el = candidate(event)
+    if (el) send('pick', Number(el.dataset.meldikoRef))
+  }
+  addEventListener(
+    'pointermove',
+    (event) => {
+      if (picking) highlight(candidate(event))
+    },
+    true,
+  )
+  addEventListener(
+    'pointerout',
+    (event) => {
+      if (picking && !event.relatedTarget) highlight(null)
+    },
+    true,
+  )
+  // Touch browsers may not dispatch click on a heading or other static text.
+  // Let the browser scroll, but consume a tap before it activates a control.
+  let touch
+  addEventListener(
+    'touchstart',
+    (event) => {
+      touch = picking && event.touches.length === 1 ? event.touches[0] : null
+      if (picking) event.stopImmediatePropagation()
+    },
+    { capture: true, passive: true },
+  )
+  addEventListener(
+    'touchend',
+    (event) => {
+      if (!picking) return
+      event.stopImmediatePropagation()
+      const end = event.changedTouches[0]
+      if (
+        !touch ||
+        touch.identifier !== end.identifier ||
+        Math.hypot(touch.clientX - end.clientX, touch.clientY - end.clientY) > 8
+      )
+        return
+      event.preventDefault()
+      pick(event)
+    },
+    { capture: true, passive: false },
+  )
+  // Install before project scripts and intercept activation during selection.
+  for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'submit', 'keydown']) {
+    addEventListener(
+      type,
+      (event) => {
+        if (!picking) return
+        if (event.pointerType !== 'touch') event.preventDefault()
+        event.stopImmediatePropagation()
+        if (type === 'keydown' && event.key === 'Escape') send('key', 'Escape')
+        // Disabled controls receive pointer events but suppress click.
+        if (
+          type === 'click' ||
+          (type === 'pointerup' &&
+            event.pointerType !== 'touch' &&
+            event.button === 0 &&
+            event.target.closest(':disabled'))
+        )
+          pick(event)
+      },
+      true,
+    )
+  }
   const fields = () =>
     [...document.querySelectorAll('input,select,textarea')].filter(
       (el) => !['password', 'file'].includes(el.type),
@@ -71,6 +152,10 @@
     style.textContent =
       'html[data-hints] [data-action]{outline:2px dashed #6559fc!important; outline-offset:-2px;box-shadow:inset 0 0 0 100vmax #7161ff20!important}html{scrollbar-width:none}::-webkit-scrollbar{display:none}'
     document.head.append(style)
+    const pickerStyle = document.createElement('style')
+    pickerStyle.textContent =
+      'html[data-meldiko-picking] *{cursor:crosshair!important}html[data-meldiko-picking] [data-meldiko-highlight]{outline:2px solid #6559fc!important;outline-offset:-2px!important;box-shadow:inset 0 0 0 100vmax #7161ff22!important}'
+    document.head.append(pickerStyle)
     for (const el of document.querySelectorAll('[data-action]')) {
       if (el.tabIndex < 0 && !el.hasAttribute('tabindex')) el.tabIndex = 0
       if (!el.matches('button,input,a[href]') && !el.hasAttribute('role')) el.setAttribute('role', 'button')
@@ -103,6 +188,9 @@
   addEventListener('message', (event) => {
     if (event.source !== parent || event.data?.meldiko !== 'init') return
     const { state, hints, params } = event.data
+    picking = !!event.data.picking
+    document.documentElement.toggleAttribute('data-meldiko-picking', picking)
+    if (!picking) highlight(null)
     document.documentElement.toggleAttribute('data-hints', hints)
     if (params) {
       for (const el of document.querySelectorAll('output[data-bind]')) {

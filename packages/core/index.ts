@@ -1,5 +1,15 @@
-export { loadProject, injectHead, type Bundle } from './project.ts'
-export { id, flow, type Page, type Project, type Flow, type Motion, type Animation } from './schema.ts'
+export { loadProject, readProject, inspectBoard, injectHead, type Bundle } from './project.ts'
+export {
+  manifest,
+  id,
+  flow,
+  type Page,
+  type Project,
+  type Flow,
+  type Motion,
+  type Animation,
+} from './schema.ts'
 export { initProject, addPage, updatePage, updateShared } from './edit.ts'
 export { patches, inspectElement } from './patch.ts'
 export { outputPath, ProjectFiles } from './files.ts'
+export { searchElements, affectedPages, type ElementRef } from './elements.ts'

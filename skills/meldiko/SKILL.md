@@ -5,7 +5,7 @@ description: 根据业务代码、需求或已有 Meldiko 项目创建和修改 
 
 # Meldiko
 
-设计稿统一放在当前业务项目根目录的 `meldiko/`。优先用 MCP，确认项目根目录后将 `directory` 设为 `<项目根目录>/meldiko` 绝对路径，单工作区可省略。设计稿源码随项目一起管理。仅忽略 `meldiko/dist/` 预览产物，拉取后用 `preview_open` 重新生成。用户要求提交项目时一并提交相关设计稿源码和资源。若有 `meldiko/project.json` 就继续维护，不重复初始化。仅在用户要求独立多套设计时用子目录。保留用户显式指定的工作区。若客户端未正确传递项目根目录，用文末 CLI 指定项目内的绝对路径，不在插件目录、用户主目录或业务源码目录直接初始化。
+优先用 MCP，确认业务项目根目录，在其 `meldiko/` 下维护设计。多工作区传绝对路径 `directory`，尊重显式工作区。已有 `project.json` 就继续维护，独立多套设计才用子目录。不要在插件目录、主目录或业务源码根目录直接初始化。仅忽略 `meldiko/dist/`，用户要求提交时包含设计源码和资源。拉取后用 `preview_open` 重建。
 
 按需读相关需求、路由、组件和主题，沿用品牌和文案，模拟数据脱敏。未经要求不改业务代码。
 
@@ -17,9 +17,10 @@ description: 根据业务代码、需求或已有 Meldiko 项目创建和修改 
 
 ## 先定位，再增量修改
 
-- 已知目标且修改明确时直接局部写入。否则用 `project_inspect` 的 `query` 搜画板名或 ID，或 `compact:true` 取简表。加 `page` 查单页依赖和交互。读元素只传 `page` 或 `component` 加 `selector`，仅在重构时单独传 `page` 读整页。
+- `project_inspect` 用 `query` 搜画板，或 `limit:5` 取简表，避免无参全量读。用 `text`、`role`、`target`（跳转目标）搜元素，加 `page` 限定画板。需要更多时把 next 传给 offset。单页依赖和交互用 `page + compact:true`，整页源码仅按需取。
+- 收到预览定位后核对项目。用 `selector` 加 `component`（优先）或 `page` 局部查，写入时在 `patches` 同级带上源码 `revision`。版本变化先重新定位。组件的 instance 仅标记出现位置，修改共享源会影响所有实例。
 - `page_update` 一次提交同页多个改动，例如 `{"id":"home","patches":[{"selector":"#buy","text":"预订","style":{"color":"#5544db"}},{"find":"原价","replace":"参考价"}]}`。按序唯一匹配，支持 #id、.类、标签、[data-action=值]。text 只改纯文本，attrs 和 style 用键值对象，null 删除。混合内容用精确 find/replace。保留无关内容，更新绑定时同传 flow。
-- 相似页面用 `page_add` 传新 id 和源画板 `clone`，同目录复用源码和交互，再改差异。共享修改先用 `project_inspect` 的 `component` 或 `theme:true` 查 affected，确认范围后用 `shared_update` 传 component 和 patches，或 `theme:{"--accent":"#5544db"}`。单页修改不影响共享源。
+- 相似页面用 `page_add` 传新 id 和源画板 `clone`，同目录复用源码和交互，再改差异。共享修改先用 `component` 或 `theme:true` 加 `compact:true,limit:3` 查 total 和 affected 样例，确认范围后用 `shared_update` 传 component 和 patches，或 `theme:{"--accent":"#5544db"}`。单页修改不影响共享源。
 
 ## 从零设计
 
@@ -28,6 +29,6 @@ description: 根据业务代码、需求或已有 Meldiko 项目创建和修改 
 
 ## 设计稿交付
 
-写入已自动校验，直接改文件后用 `project_validate`。只对可信项目执行脚本。按需用 `screenshot_capture` 检查受影响画板，避免重复截图。最后调用 `preview_open` 指定首屏 page，已包含导出，要求打开时传 open:true。验证关键交互，给出可点击的 url、entry 绝对路径、试用建议和限制。仅打包用 `project_export`，交付整个 dist，修改保留在源码。
+写入已自动校验，直接改文件后用 `project_validate`。只对可信项目执行脚本。按需用 `screenshot_capture` 检查受影响画板，避免重复截图。最后调用 `preview_open` 指定首屏 page，自动复用缩略图，动态内容需重拍时传 refresh:true，要求打开时传 open:true。验证关键交互，给出可点击的 url、entry 绝对路径、试用建议和限制。仅打包用 `project_export`，交付整个 dist，修改保留在源码。
 
-无 MCP 时从本文件真实路径向上三级定位插件根目录，运行 `node "<根目录>/packages/cli/meldiko.mjs" --help`，命令加 `--json`，使用设计目录绝对路径。
+工作区错误或缺少某项 MCP 工具时，从本文件真实路径向上三级定位插件根目录，运行 `node "<根目录>/packages/cli/meldiko.mjs" --help`，命令加 `--json`，使用设计目录绝对路径。

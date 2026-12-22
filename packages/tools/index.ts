@@ -26,10 +26,16 @@ import {
   updateShared,
   patches,
   inspectElement,
+  inspectBoard,
+  manifest,
+  searchElements,
+  affectedPages,
+  readProject,
+  type Project,
   ProjectFiles,
   type Bundle,
 } from '@meldiko/core'
-import { exportProject, screenshot } from '@meldiko/viewer'
+import { exportWithStats, screenshot } from '@meldiko/viewer'
 
 // Without a client-supplied workspace, prefer the enclosing repository over nested packages.
 export function projectRoot(cwd = process.cwd()) {
@@ -91,22 +97,36 @@ const add = project.extend({
 const edits = patches
   .optional()
   .describe('按顺序唯一匹配。find+replace 或 selector 配 text/attrs/style，null 删除属性')
-const update = project.extend({ ...pageInput, patches: edits })
+const revision = z
+  .string()
+  .regex(/^[0-9a-f]{12}$/)
+  .optional()
+  .describe('补丁基于的源码版本，过期则拒绝')
+const update = project.extend({ ...pageInput, patches: edits, revision })
 const shared = project.extend({
   component: id.optional(),
   create: z.string().trim().min(1).optional(),
   patches: edits,
+  revision,
   theme: z.record(z.string().nullable()).optional(),
 })
 const inspect = project.extend({
   page: page.optional(),
   query: name.optional().describe('按画板 ID 或名称筛选简表'),
   compact: z.boolean().optional(),
+  text: name.optional(),
+  role: name.optional(),
+  target: id.optional(),
+  limit: z.number().int().positive().max(100).optional(),
+  offset: z.number().int().nonnegative().optional(),
   selector: z.string().min(1).optional(),
   component: id.optional(),
   theme: z.boolean().optional(),
 })
-const preview = project.extend({
+const deliver = project.extend({
+  refresh: z.boolean().optional().describe('强制重拍所有自动缩略图'),
+})
+const preview = deliver.extend({
   page: page.optional(),
   section: id.optional().describe('分类或分组 ID，与 page 互斥'),
   open: z.boolean().optional().describe('显式请求在本机默认浏览器中打开'),
@@ -133,63 +153,80 @@ function summary(bundle: Bundle) {
   }
 }
 
-function findPage(bundle: Bundle, key: string) {
-  const { pages } = bundle.data.project
+function findPage({ pages }: Project, key: string) {
   const found = pages.find((p) => p.id === key) ?? pages.find((p) => p.number === Number(key))
   if (!found) throw new Error('画板不存在 ' + key)
   return found
 }
 
-function inspectProject({
-  directory,
-  page,
-  query,
-  compact,
-  selector,
-  component,
-  theme,
-}: z.output<typeof inspect>) {
-  const bundle = loadProject(directory)
-  const { project, flows } = bundle.data
+function inspectProject(args: z.output<typeof inspect>) {
+  const {
+    directory,
+    page,
+    query,
+    compact,
+    selector,
+    component,
+    theme,
+    text,
+    role,
+    target,
+    limit,
+    offset = 0,
+  } = args
+  const search = Boolean(text || role || target)
+  const paged = limit !== undefined || args.offset !== undefined
   if ([page, component, theme].filter(Boolean).length > 1) throw new Error('page、component、theme 互斥')
-  if (query) {
-    if (page || component || theme || selector) throw new Error('query 仅用于画板列表')
-    const term = query.toLowerCase()
-    return {
-      ok: true,
-      boards: project.pages
-        .filter((p) => p.id.includes(term) || p.name.toLowerCase().includes(term))
-        .map(({ id, name }) => ({ id, name })),
-    }
-  }
+  if (query && (page || component || theme || selector || search)) throw new Error('query 仅用于画板列表')
+  if (search && (component || theme || selector)) throw new Error('元素搜索可用 page 限定范围')
   if (selector && !page && !component) throw new Error('selector 需要 page 或 component')
+  if (page && !search && paged) throw new Error('单页读取无需分页')
+  const files = new ProjectFiles(directory)
+  const project = files.json('project.json', manifest)
+  const pages = page ? [findPage(project, page)] : project.pages
+  const paginate = <T>(items: T[], size: number) => ({
+    items: items.slice(offset, offset + size),
+    meta: {
+      total: items.length,
+      ...(offset + size < items.length ? { next: offset + size } : {}),
+    },
+  })
+  if (search)
+    return { ok: true, ...searchElements(files, project, pages, { text, role, target }, offset, limit ?? 5) }
   if (component || theme) {
     const file = component ? 'components/' + component + '.html' : project.tokens
     if (!file) throw new Error('未声明主题')
-    const source = (bundle.sources.get(file) ?? new ProjectFiles(directory).read(file)).toString()
-    const affected = project.pages.filter((p) => bundle.dependencies[p.id].includes(file)).map((p) => p.id)
-    return {
-      ok: true,
-      affected,
-      ...(selector ? inspectElement(source, selector, true) : compact ? {} : { source }),
-    }
+    const source = files.read(file).toString()
+    const info = selector ? inspectElement(source, selector, true) : compact || paged ? {} : { source }
+    const ids = affectedPages(files, pages, component)
+    const { items: affected, meta } = paginate(ids, limit ?? (selector ? 3 : paged ? 20 : ids.length))
+    return { ok: true, affected, ...(paged || selector ? meta : {}), ...info }
   }
-  const pages = page ? [findPage(bundle, page)] : project.pages
   if (selector) {
-    const target = pages[0]
-    if (target.kind !== 'html') throw new Error('需要 HTML 画板')
-    return { ok: true, ...inspectElement(bundle.sources.get(target.src)!.toString(), selector) }
+    const board = pages[0]
+    if (board.kind !== 'html') throw new Error('需要 HTML 画板')
+    return { ok: true, ...inspectElement(files.read(board.src).toString(), selector) }
   }
-  if (compact)
+  if (query || compact || paged) {
+    const term = query?.toLowerCase()
+    const filtered = term
+      ? pages.filter((p) => p.id.includes(term) || p.name.toLowerCase().includes(term))
+      : pages
+    const { items, meta } = paginate(filtered, limit ?? (paged ? 20 : filtered.length))
     return {
       ok: true,
-      boards: pages.map(({ id, name, kind }) => ({
-        id,
-        name,
-        kind,
-        ...(page ? { dependencies: bundle.dependencies[id], flow: flows[id] } : {}),
+      ...(paged ? meta : {}),
+      boards: items.map((p) => ({
+        id: p.id,
+        name: p.name,
+        ...(!query ? { kind: p.kind } : {}),
+        ...(page ? inspectBoard(files, project, p) : {}),
       })),
     }
+  }
+  // Preserve the detailed, fully validated legacy response for unfiltered clients.
+  const bundle = readProject(files)
+  const { flows } = bundle.data
   const boards = pages.map(({ id, name, kind, src, note, number }) => ({
     id,
     name,
@@ -204,18 +241,18 @@ function inspectProject({
   return { ...summary(bundle), sections: project.sections, boards }
 }
 
-async function openPreview({ directory, page, section, open }: z.output<typeof preview>) {
+async function openPreview({ directory, page, section, open, refresh }: z.output<typeof preview>) {
   const bundle = loadProject(directory)
   if (page && section) throw new Error('page 和 section 只能指定一个')
   const match = bundle.data.project.sections.some(
     (s) => s.id === section || s.groups.some((g) => g.id === section),
   )
   if (section && !match) throw new Error('分类或分组不存在 ' + section)
-  const anchor = page ? 'page-' + findPage(bundle, page).id : (section ?? 'all')
+  const anchor = page ? 'page-' + findPage(bundle.data.project, page).id : (section ?? 'all')
   ignorePreview(bundle.root)
-  const entry = await exportProject(bundle)
+  const { entry, thumbnails } = await exportWithStats(bundle, refresh)
   const url = pathToFileURL(entry).href + '#' + anchor
-  const result = { ...summary(bundle), entry, url }
+  const result = { ...summary(bundle), entry, url, thumbnails }
   if (!open) return result
   try {
     const launch = promisify(execFile)
@@ -235,7 +272,7 @@ async function openPreview({ directory, page, section, open }: z.output<typeof p
 
 async function capture({ directory, page, width, height, scale, output }: z.output<typeof shot>) {
   const bundle = loadProject(directory)
-  const board = findPage(bundle, page)
+  const board = findPage(bundle.data.project, page)
   const file = output ?? 'screenshots/' + board.id + '.png'
   const target = outputPath(bundle.root, file)
   if (!/\.png$/i.test(file)) throw new Error('截图路径需要以 .png 结尾')
@@ -310,7 +347,7 @@ export const operations = {
   ),
   project_inspect: tool(
     'inspect',
-    '优先 compact:true 列画板；page 或 component 配 selector 仅读唯一 #id、.class、标签、[属性=值]。theme:true 读主题。单独 page 返回整页。',
+    '用 query 搜画板或 limit 取简表。text/role/target 搜元素，可加 page，默认 5 条，next 传给 offset。page 或 component 加 selector 局部读，单独 page 读整页。',
     inspect,
     inspectProject,
   ),
@@ -356,11 +393,11 @@ export const operations = {
   project_export: tool(
     'export',
     '将可信项目导出到 dist 并返回入口，整体替换之前的导出。',
-    project,
-    async ({ directory }) => {
+    deliver,
+    async ({ directory, refresh }) => {
       const bundle = loadProject(directory)
       ignorePreview(bundle.root)
-      return { ...summary(bundle), entry: await exportProject(bundle) }
+      return { ...summary(bundle), ...(await exportWithStats(bundle, refresh)) }
     },
   ),
 }

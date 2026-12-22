@@ -79,9 +79,42 @@
             显示交互
           </label>
         </div>
-        <small>方向键翻页，Esc 返回总览</small>
+        <div id="review" class="tools" hidden>
+          <button id="pick" aria-pressed="false">
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="7.5" />
+              <path d="M12 1v6m0 10v6M1 12h6m10 0h6" />
+              <circle cx="12" cy="12" r="1" />
+            </svg>
+            <span>定位元素</span>
+          </button>
+          <small id="pick-tip" role="status">选中后可复制修改位置</small>
+        </div>
+        <small id="shortcuts">方向键翻页，Esc 返回总览</small>
       </aside>
     </main>
+    <dialog id="location" aria-labelledby="location-title">
+      <h2 id="location-title">复制修改位置</h2>
+      <p id="selection"></p>
+      <details id="reference-details">
+        <summary>查看定位信息</summary>
+        <textarea id="reference" rows="5" readonly aria-label="修改位置"></textarea>
+      </details>
+      <div id="copy-status" role="status"></div>
+      <div class="tools">
+        <button id="dismiss">关闭</button>
+        <button id="reselect">重新选择</button>
+        <button id="copy" autofocus>复制位置</button>
+      </div>
+    </dialog>
     <dialog id="search" aria-label="搜索画板或动效">
       <div class="query">
         <input

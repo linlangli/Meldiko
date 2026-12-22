@@ -9,6 +9,8 @@ import {
   catalog,
   type Animation,
   type Page,
+  type Project,
+  type Motion,
   type Flow,
 } from './schema.ts'
 
@@ -53,7 +55,7 @@ export function loadProject(directory: string) {
 
 export function readProject(files: ProjectFiles) {
   const project = files.json('project.json', manifest)
-  const { pages, sections, viewport } = project
+  const { pages, sections } = project
   const byId = new Map(pages.map((p) => [p.id, p]))
   unique(
     pages.map((p) => p.id),
@@ -102,30 +104,13 @@ export function readProject(files: ProjectFiles) {
     files.read(project.tokens)
   }
   if (project.icon) image(project.icon)
+  const context = { files, project, byId, motionIds, motions: motions.items, image }
   for (const page of pages) {
     const key = page.id
     if (!Object.hasOwn(flows, key)) flows[key] = flow.parse({})
-    const links = flows[key]
-    validateFlow(page, links, byId, viewport, project.flows ?? 'project.json')
-    const refs = [page.cover, page.replay, page.download]
-    for (const detail of Object.values(page.details ?? {})) refs.push(detail.src)
-    for (const [variant, src] of Object.entries(page.variants ?? {})) {
-      check(byId.has(variant), key, `来源画板不存在 ${variant}`)
-      refs.push(src)
-    }
-    if (page.motion) check(motionIds.has(page.motion), key, `动效不存在 ${page.motion}`)
-    if (page.kind === 'image') refs.push(page.src)
-    const paths = refs.filter((x): x is string => Boolean(x))
-    paths.forEach(image)
-    if (page.kind === 'html') {
-      check(/\.html$/i.test(page.src), key, 'HTML 画板需要 .html 源文件')
-      const document = compilePage(files, page, links, motionIds, project.tokens)
-      documents[key] = document
-      paths.push(...document.dependencies)
-    }
-    for (const item of motions.items)
-      if (page.motion === item.id || documents[key]?.motionIds.includes(item.id)) paths.push(item.src)
-    dependencies[key] = [...new Set(paths)]
+    const result = readBoard(context, page, flows[key])
+    if (result.document) documents[key] = result.document
+    dependencies[key] = result.dependencies
   }
   const warnings = files.unused()
   const licenses = new Map([...files.licenses].map((key) => [key, files.read(key)]))
@@ -139,6 +124,61 @@ export function readProject(files: ProjectFiles) {
     warnings,
   }
 }
+
+type BoardContext = {
+  files: ProjectFiles
+  project: Project
+  byId: Map<string, Page>
+  motionIds: Set<string>
+  motions: Motion[]
+  image: (path: string) => void
+}
+
+function readBoard(context: BoardContext, page: Page, links: Flow) {
+  const { files, project, byId, motionIds, motions, image } = context
+  const key = page.id
+  const { viewport } = project
+  validateFlow(page, links, byId, viewport, project.flows ?? 'project.json')
+  const refs = [page.cover, page.replay, page.download]
+  for (const detail of Object.values(page.details ?? {})) refs.push(detail.src)
+  for (const [variant, src] of Object.entries(page.variants ?? {})) {
+    check(byId.has(variant), key, `来源画板不存在 ${variant}`)
+    refs.push(src)
+  }
+  if (page.motion) check(motionIds.has(page.motion), key, `动效不存在 ${page.motion}`)
+  if (page.kind === 'image') refs.push(page.src)
+  const paths = refs.filter((x): x is string => Boolean(x))
+  paths.forEach(image)
+  let document
+  if (page.kind === 'html') {
+    check(/\.html$/i.test(page.src), key, 'HTML 画板需要 .html 源文件')
+    document = compilePage(files, page, links, motionIds, project.tokens)
+    paths.push(...document.dependencies)
+  }
+  for (const item of motions)
+    if (page.motion === item.id || document?.motionIds.includes(item.id)) paths.push(item.src)
+  return { document, dependencies: [...new Set(paths)] }
+}
+
+export function inspectBoard(files: ProjectFiles, project: Project, page: Page) {
+  const flows = project.flows ? files.json(project.flows, flowMap) : {}
+  const links = Object.hasOwn(flows, page.id) ? flows[page.id] : flow.parse({})
+  const motions = project.motions ? files.json(project.motions, catalog).items : []
+  const { dependencies } = readBoard(
+    {
+      files,
+      project,
+      motions,
+      byId: new Map(project.pages.map((p) => [p.id, p])),
+      motionIds: new Set(motions.map((m) => m.id)),
+      image: (path) => files.read(path),
+    },
+    page,
+    links,
+  )
+  return { dependencies, flow: links }
+}
+
 export type Bundle = ReturnType<typeof loadProject>
 
 export { injectHead } from './html.ts'

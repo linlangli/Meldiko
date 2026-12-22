@@ -73,7 +73,7 @@ MCP 由客户端按需以标准输入输出（stdio）启动，不监听网络�
 | CLI | MCP 工具 | 输入与结果 |
 | --- | --- | --- |
 | `init` | `project_init` | `id`、`name` 为项目信息。可指定 `width`、`height`、`page`、`pageName` 和首屏 `html`。默认 390 × 844，首屏 ID 为 `home`。 |
-| `inspect` | `project_inspect` | 优先用 `query` 搜画板或 `compact: true` 查简表。单独指定 `page` 时只列出目标画板，HTML 页另含 `boards[0].source`。 |
+| `inspect` | `project_inspect` | 用 `query` 搜画板、`limit` 查简表，或用 `text`、`role`、`target` 搜元素。单独指定 `page` 时只列出目标画板，HTML 页另含 `boards[0].source`。 |
 | `page add` | `page_add` | 必填画板 `id`。可传 `name`、`note`、`html` 和 `flow`。传 `clone` 复用同目录源画板，否则未传 HTML 时生成起始页。 |
 | `page update` | `page_update` | 必填已有 HTML 画板 `id`。支持增量 `patches`，也可修改 `name`、`note`、`html` 或 `flow`。名称是总览标题，正文和页面标题写在 HTML 里。 |
 | `shared` | `shared_update` | 新建组件、局部修改共享片段或调整主题变量，返回受影响的画板 ID。 |
@@ -88,12 +88,24 @@ MCP 由客户端按需以标准输入输出（stdio）启动，不监听网络�
 - 项目写入先校验候选版本，失败时保留已有设计。CLI 失败退出码为 1，操作错误通过 `ok: false` 与 `error` 说明。MCP 操作失败会标记 `isError`。项目文件与截图的写入范围限定在设计项目内。
 - 共享组件、样式、素材与脚本可用 Agent 的工作区文件工具修改。MCP 提供面向画板的操作，未开放任意文件读写。
 
+## 增量预览与反馈
+
+`preview` 和 `export` 会验证完整项目并重新发布整个离线目录。自动缩略图按画板渲染内容、视口和截图设置复用，结果 `thumbnails` 中的 `rendered` 和 `reused` 分别是重拍和复用数。缓存随 `dist/` 一起清除，图片和手工封面不计数。更新时钟、随机数据或系统字体等外部状态后，用 `--refresh`（MCP 传 `refresh:true`）重拍全部自动缩略图。`screenshot` 始终重新渲染。
+
+在 HTML 画板详情点击「定位元素」，再点目标和「复制位置」。按钮等控件优先选中整体，按住 Alt 或 Option 可选内部元素，Esc 取消。浏览器限制剪贴板时可手动复制。定位信息只含项目与画板 ID、视口、标签、源选择器、版本及可选的组件与实例序号，不带输入值和本机路径。脚本动态生成的内容会定位到最近的可定位源码祖先。图片画板不提供 HTML 定位。
+
+- 按名称或 ID 用 `query`，传 `limit`（1 至 100）取一页简表，`next` 作为下次的 `offset`。保留无筛选的详细接口，常规操作建议明确筛选。简表只读清单，单页查询不替代全项目校验。
+- 用 `text` 查静态文案，`role` 查常见 HTML 控件或显式角色，`target` 查交互目标画板 ID，可组合并用 `page` 限定范围。结果 `matches` 默认最多 5 条，`total` 为总匹配数。搜索会展开嵌套组件，不执行脚本。
+- 定位后用 `selector` 搭配 `component` 或 `page` 读取元素。查询组件元素默认只列 3 个引用页并返回总数和下一页位置，完整列表可用 `component` 加 `compact:true`。实例序号 `instance` 从 1 开始，修改共享组件会作用于所有实例。只改当前页时使用页面内限定范围的覆盖。
+- `page_update`、`shared_update` 的 `patches` 可同时传顶层 `revision`（CLI 为 `--revision`），源码变动后拒绝写入。没有唯一选择器的重复节点会返回带版本的位置选择器，以 `@` 开头。原样使用它，源文件变更后重新搜索。
+
 ## 小改动只传差异
 
 以下示例分别展示按需查询和编辑。操作前将 `./walk` 换成自己的设计项目。
 
 ```sh
-node packages/cli/meldiko.mjs inspect ./walk --query 首页
+node packages/cli/meldiko.mjs inspect ./walk --query 首页 --limit 5
+node packages/cli/meldiko.mjs inspect ./walk --page home --role heading
 node packages/cli/meldiko.mjs inspect ./walk --page home --selector h1
 node packages/cli/meldiko.mjs page update ./walk --id home --patches '[{"selector":"h1","text":"周末散步","style":{"color":"var(--accent)"}}]'
 node packages/cli/meldiko.mjs page add ./walk --id weekend --clone home

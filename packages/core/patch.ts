@@ -2,6 +2,7 @@ import { parse, parseFragment, type DefaultTreeAdapterTypes as DOM } from 'parse
 import postcss from 'postcss'
 import { z } from 'zod'
 import { check } from './files.ts'
+import { revision } from './elements.ts'
 
 const values = z.record(z.string().nullable())
 export const patches = z
@@ -25,19 +26,27 @@ function locate(source: string, selector: string, fragment: boolean) {
   const options = { sourceCodeLocationInfo: true }
   const root = fragment ? parseFragment(source, options) : parse(source, options)
   const hits: DOM.Element[] = []
+  const position = /^@(\d+):([0-9a-f]{12})$/.exec(selector)
+  if (position) check(position[2] === revision(source), selector, '源码版本已变化，请重新定位元素')
   const attr = /^\[([\w-]+)=(?:"([^"]*)"|'([^']*)'|([\w-]+))\]$/.exec(selector)
-  check(attr || /^[.#]?[\w-]+$/.test(selector), selector, '仅支持标签、#id、.class 或 [属性=值]')
+  check(
+    position || attr || /^[.#]?[\w-]+$/.test(selector),
+    selector,
+    '仅支持标签、#id、.class、[属性=值] 或定位结果',
+  )
   function visit(node: DOM.ParentNode) {
     for (const el of node.childNodes) {
       if (!('tagName' in el)) continue
       const get = (name: string) => el.attrs.find((a) => a.name === name)?.value
-      const match = attr
-        ? get(attr[1]) === (attr[2] ?? attr[3] ?? attr[4])
-        : selector.startsWith('#')
-          ? get('id') === selector.slice(1)
-          : selector.startsWith('.')
-            ? get('class')?.split(/\s+/).includes(selector.slice(1))
-            : el.tagName === selector
+      const match = position
+        ? el.sourceCodeLocation?.startOffset === Number(position[1])
+        : attr
+          ? get(attr[1]) === (attr[2] ?? attr[3] ?? attr[4])
+          : selector.startsWith('#')
+            ? get('id') === selector.slice(1)
+            : selector.startsWith('.')
+              ? get('class')?.split(/\s+/).includes(selector.slice(1))
+              : el.tagName === selector
       if (match && el.sourceCodeLocation?.startTag) hits.push(el)
       visit(el)
     }
@@ -57,6 +66,7 @@ export function inspectElement(source: string, selector: string, fragment = fals
   const clipped = text.length > 200 || el.attrs.some((a) => a.value.length > 200)
   return {
     tag: el.tagName,
+    revision: revision(source),
     attrs: Object.fromEntries(el.attrs.map((a) => [a.name, a.value.slice(0, 200)])),
     text: text.slice(0, 200),
     ...(clipped ? { truncated: true } : {}),

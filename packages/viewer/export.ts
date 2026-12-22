@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   existsSync,
   lstatSync,
@@ -11,7 +12,7 @@ import {
 import { dirname, join, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, type Browser } from 'playwright'
-import { injectHead, type Bundle, type Page } from '@meldiko/core'
+import { injectHead, type Bundle, type Page, type ElementRef } from '@meldiko/core'
 
 const staticDir = fileURLToPath(new URL('./static/', import.meta.url))
 const vendor = dirname(fileURLToPath(import.meta.resolve('lottie-web/package.json')))
@@ -25,7 +26,7 @@ const asJson = (object: unknown) => `JSON.parse(${JSON.stringify(JSON.stringify(
 
 function board(bundle: Bundle, id: string, player?: Buffer) {
   const { documents, clips, motions } = bundle.data
-  const { html, motionIds } = documents[id]
+  const { html, motionIds, headOffset } = documents[id]
   let head = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}">`
   if (motionIds.length && player) {
     const animations = Object.fromEntries(
@@ -35,7 +36,7 @@ function board(bundle: Bundle, id: string, player?: Buffer) {
     )
     head += script(player) + script('window.meldikoMotions=' + asJson(animations))
   }
-  return injectHead(html, head + script(bootstrap))
+  return injectHead(html, head + script(bootstrap), headOffset)
 }
 
 export async function launchBrowser() {
@@ -132,7 +133,31 @@ export async function screenshot(
   }
 }
 
-async function build(bundle: Bundle, out: string) {
+type Thumbnails = Record<string, { key: string; digest: string }>
+const digest = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex')
+// Never follow cache paths supplied by the previous export, or reuse executable HTML.
+function previousFile(root: string, folder: string, file: string) {
+  try {
+    const dir = join(root, folder)
+    if (!lstatSync(dir).isDirectory()) return
+    const path = join(dir, file)
+    const stat = lstatSync(path)
+    if (stat.isFile() && stat.nlink === 1) return readFileSync(path)
+  } catch {
+    // Missing or unreadable entries are cache misses.
+  }
+}
+
+function previousThumbnails(root: string): Thumbnails {
+  try {
+    const data = previousFile(root, 'viewer', 'thumbnails.json')
+    return data ? (JSON.parse(data.toString()) ?? {}) : {}
+  } catch {
+    return {}
+  }
+}
+
+async function build(bundle: Bundle, out: string, previous?: string) {
   const put = (name: string, content: string | Buffer) => {
     const file = join(out, name)
     mkdirSync(dirname(file), { recursive: true })
@@ -149,6 +174,12 @@ async function build(bundle: Bundle, out: string) {
   }
   for (const [file, content] of [...bundle.assets, ...bundle.licenses]) put('media/' + file, content)
 
+  const cached = previous ? previousThumbnails(previous) : {}
+  const thumbnails: Thumbnails = Object.create(null)
+  const counts = { rendered: 0, reused: 0 }
+  const scale = Math.min(1, 640 / project.viewport.width)
+  // Bump the renderer version when capture settings or readiness rules change.
+  const settings = JSON.stringify(['png-v1', chromium.executablePath(), project.viewport, scale])
   let browser: Browser | undefined
   try {
     for (const page of project.pages) {
@@ -160,13 +191,24 @@ async function build(bundle: Bundle, out: string) {
       const html = board(bundle, page.id, player)
       put(`boards/${page.id}.html`, html)
       if (!page.cover) {
-        browser ??= await launchBrowser()
         covers[page.id] = `previews/${page.id}.png`
+        const key = createHash('sha256').update(settings).update(html).digest('hex')
+        const entry = cached[page.id]
+        if (previous && entry?.key === key) {
+          const png = previousFile(previous, 'previews', page.id + '.png')
+          if (png && digest(png) === entry.digest) {
+            put(covers[page.id], png)
+            thumbnails[page.id] = { key, digest: entry.digest }
+            counts.reused++
+            continue
+          }
+        }
+        browser ??= await launchBrowser()
         try {
-          put(
-            covers[page.id],
-            await capture(browser, project.viewport, html, Math.min(1, 640 / project.viewport.width)),
-          )
+          const png = await capture(browser, project.viewport, html, scale)
+          put(covers[page.id], png)
+          thumbnails[page.id] = { key, digest: digest(png) }
+          counts.rendered++
         } catch (error) {
           throw new Error(`${page.src} · 生成缩略图失败 ${error}`)
         }
@@ -176,6 +218,7 @@ async function build(bundle: Bundle, out: string) {
     await browser?.close()
   }
 
+  put('viewer/thumbnails.json', JSON.stringify(thumbnails))
   put('viewer/meldiko.svg', readFileSync(new URL('../../skills/meldiko/assets/meldiko.svg', import.meta.url)))
   const index = readFileSync(join(staticDir, 'index.html'), 'utf8')
   const title = project.name.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -190,11 +233,30 @@ async function build(bundle: Bundle, out: string) {
   )
   for (const file of ['styles.css', 'app.js', 'image.js'])
     put('viewer/' + file, readFileSync(join(staticDir, file)))
-  put('viewer/data.js', `const design = ${asJson({ project, flows, motions, clips, covers })}\n`)
+  // The sandbox only reports a board-local integer. Keep the actual selectors
+  // outside the frame and share repeated component references across boards.
+  const ids = new Map<string, number>()
+  const refs: ElementRef[] = []
+  const locations: Record<string, number[]> = Object.create(null)
+  for (const [id, document] of Object.entries(bundle.data.documents)) {
+    locations[id] = document.refs.map((ref) => {
+      const key = JSON.stringify(ref)
+      if (!ids.has(key)) {
+        ids.set(key, ids.size)
+        refs.push(ref)
+      }
+      return ids.get(key)!
+    })
+  }
+  put(
+    'viewer/data.js',
+    `const design = ${asJson({ project, flows, motions, clips, covers, locations, refs })}\n`,
+  )
+  return counts
 }
 
 // Build beside dist. Publish only a fully generated tree and preserve the last successful version.
-export async function exportProject(bundle: Bundle) {
+export async function exportWithStats(bundle: Bundle, refresh = false) {
   const target = join(bundle.root, 'dist')
   const stat = lstatSync(target, { throwIfNoEntry: false })
   if (stat) {
@@ -210,7 +272,7 @@ export async function exportProject(bundle: Bundle) {
   const out = join(stage, 'next'),
     prev = join(stage, 'previous')
   try {
-    await build(bundle, out)
+    const thumbnails = await build(bundle, out, stat && !refresh ? target : undefined)
     if (stat) renameSync(target, prev)
     try {
       renameSync(out, target)
@@ -219,9 +281,13 @@ export async function exportProject(bundle: Bundle) {
       throw error
     }
     if (stat) rmSync(prev, { recursive: true })
-    return join(target, 'index.html')
+    return { entry: join(target, 'index.html'), thumbnails }
   } finally {
     // Never remove a backup if the filesystem rejected the rollback.
     if (!existsSync(prev)) rmSync(stage, { recursive: true, force: true })
   }
+}
+
+export async function exportProject(bundle: Bundle, refresh = false) {
+  return (await exportWithStats(bundle, refresh)).entry
 }

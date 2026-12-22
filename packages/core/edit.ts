@@ -15,6 +15,7 @@ import { check, outputPath, ProjectFiles } from './files.ts'
 import { readProject } from './project.ts'
 import { manifest, id, type Project, type Flow, type Page } from './schema.ts'
 import { patchSource, declarations, type Patches } from './patch.ts'
+import { revision } from './elements.ts'
 import { starter, theme } from './starter.ts'
 
 type Placement = { section?: string; sectionName?: string; group?: string; groupName?: string }
@@ -33,9 +34,10 @@ type Edit = {
   note?: string
   html?: string
   patches?: Patches
+  revision?: string
   flow?: Partial<Flow>
 }
-type Change = { file: string; text: string; create?: boolean }
+type Change = { file: string; text: string; create?: boolean; revision?: string }
 const json = (obj: unknown) => JSON.stringify(obj, null, 2) + '\n'
 const exists = (file: string) => lstatSync(file, { throwIfNoEntry: false })
 
@@ -43,11 +45,13 @@ const exists = (file: string) => lstatSync(file, { throwIfNoEntry: false })
 // Use real files for everything else, without copying large projects or rewriting unrelated files.
 function publish(root: string, changes: Change[]) {
   const draft = new ProjectFiles(root)
-  const pending = changes.map(({ file, text, create }) => {
+  const pending = changes.map(({ file, text, create, revision: expected }) => {
     const path = outputPath(draft.root, file)
     check(!draft.sources.has(file), file, '写入路径重复')
     if (create) check(!exists(path), file, '文件已存在，未覆盖')
     const original = create ? undefined : draft.read(file)
+    if (expected)
+      check(original && revision(original.toString()) === expected, file, '源码版本已变化，请重新定位元素')
     const bytes = Buffer.from(text)
     draft.sources.set(file, bytes)
     return { file, path, original, bytes }
@@ -174,6 +178,7 @@ function edit(directory: string, options: Edit & Placement, adding: boolean) {
   const original = JSON.stringify(project)
   const changes: Change[] = []
   check(!options.patches || options.html === undefined, options.id, 'patches 与 html 互斥')
+  check(!options.revision || options.patches, options.id, 'revision 需要 patches')
   let page = project.pages.find((p) => p.id === options.id)
   if (adding) {
     check(!page, options.id, '画板 ID 已存在')
@@ -200,7 +205,7 @@ function edit(directory: string, options: Edit & Placement, adding: boolean) {
     const text = options.patches
       ? patchSource(files.read(page.src).toString(), options.patches)
       : (options.html ?? starter(project, page))
-    changes.push({ file: page.src, text, create: adding })
+    changes.push({ file: page.src, text, create: adding, revision: options.revision })
   }
   if (options.flow || (adding && project.flows)) {
     const file = project.flows ?? 'flows.json'
@@ -243,11 +248,18 @@ export function updatePage(directory: string, options: Edit) {
 
 export function updateShared(
   directory: string,
-  options: { component?: string; create?: string; patches?: Patches; theme?: Record<string, string | null> },
+  options: {
+    component?: string
+    create?: string
+    patches?: Patches
+    revision?: string
+    theme?: Record<string, string | null>
+  },
 ) {
   const files = new ProjectFiles(directory)
   const project = files.json('project.json', manifest)
   const { component, create, patches, theme } = options
+  check(!options.revision || patches, 'revision', '需要 patches')
   let change: Change
   if (theme) {
     check(!component && !create && !patches && project.tokens, 'theme', '需要项目主题，不能与组件参数混用')
@@ -261,7 +273,7 @@ export function updateShared(
     const file = 'components/' + component + '.html'
     change = create
       ? { file, text: create, create: true }
-      : { file, text: patchSource(files.read(file).toString(), patches!, true) }
+      : { file, text: patchSource(files.read(file).toString(), patches!, true), revision: options.revision }
   }
   const bundle = publish(directory, [change])
   const affected = Object.keys(bundle.dependencies).filter((key) =>

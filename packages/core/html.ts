@@ -1,8 +1,10 @@
+import { randomUUID } from 'node:crypto'
 import { posix } from 'node:path'
 import { parse, parseFragment, serialize, type DefaultTreeAdapterTypes as DOM } from 'parse5'
 import postcss from 'postcss'
 import values from 'postcss-value-parser'
 import { check, ProjectFiles, resolveRef, unique } from './files.ts'
+import { attr, indexElements, selectable, type ElementRef } from './elements.ts'
 import { id, type Flow, type Page } from './schema.ts'
 
 const mime = new Map(
@@ -27,10 +29,6 @@ const mime = new Map(
   }),
 )
 
-function attr(el: DOM.Element, name: string) {
-  return el.attrs.find((a) => a.name === name)?.value
-}
-
 // Pack only referenced resources. A sandboxed file: iframe has an opaque origin;
 // relative URLs, local fonts and fetch() cannot be relied on in that context.
 export function compilePage(
@@ -47,7 +45,20 @@ export function compilePage(
   const motionIds = new Set<string>()
   const cache = new Map<string, string>()
   const mains: DOM.Element[] = []
+  const refs: ElementRef[] = []
+  const instances = new Map<string, number>()
   let hasTheme = false
+
+  function annotate(root: DOM.ParentNode, source: string, component?: string) {
+    const instance = component ? (instances.get(component) ?? 0) + 1 : undefined
+    if (component && instance) instances.set(component, instance)
+    for (const { node, ref } of indexElements(root, source)) {
+      check(attr(node, 'data-meldiko-ref') === undefined, page.src, 'data-meldiko-ref 是预览保留属性')
+      if (!selectable(node)) continue
+      node.attrs.push({ name: 'data-meldiko-ref', value: String(refs.length) })
+      refs.push(component ? { ...ref, component, instance } : ref)
+    }
+  }
 
   function read(file: string) {
     dependencies.add(file)
@@ -105,7 +116,9 @@ export function compilePage(
         check(id.safeParse(component).success, owner, `无效组件 ID ${component}`)
         const file = `components/${component}.html`
         check(!stack.includes(file), owner, '组件循环引用 ' + [...stack, file].join(' → '))
-        const fragment = parseFragment(read(file).toString())
+        const source = read(file).toString()
+        const fragment = parseFragment(source, { sourceCodeLocationInfo: true })
+        annotate(fragment, source, component)
         visit(fragment, file, [...stack, file])
         for (const child of fragment.childNodes) child.parentNode = parent
         parent.childNodes.splice(parent.childNodes.indexOf(node), 1, ...fragment.childNodes)
@@ -157,7 +170,9 @@ export function compilePage(
     }
   }
 
-  const doc = parse(read(page.src).toString())
+  const source = read(page.src).toString()
+  const doc = parse(source, { sourceCodeLocationInfo: true })
+  annotate(doc, source)
   visit(doc, page.src, [page.src])
   check(
     mains.length === 1 && attr(mains[0], 'data-page') === page.id,
@@ -175,7 +190,14 @@ export function compilePage(
     const theme = resource(page.src, posix.relative(posix.dirname(page.src), tokens), [], 'text/css')
     prependHead(doc, `<link rel="stylesheet" href="${theme}">`)
   }
-  return { html: serialize(doc), dependencies: [...dependencies], motionIds: [...motionIds] }
+  // Record the insertion point while we still have the DOM. Re-parsing after
+  // serialization would tokenize every embedded font, video and image again.
+  const slot = `<!--${randomUUID()}-->`
+  prependHead(doc, slot)
+  const packed = serialize(doc)
+  const headOffset = packed.indexOf(slot)
+  const html = packed.slice(0, headOffset) + packed.slice(headOffset + slot.length)
+  return { html, headOffset, refs, dependencies: [...dependencies], motionIds: [...motionIds] }
 }
 
 function prependHead(doc: DOM.Document, markup: string) {
@@ -185,7 +207,8 @@ function prependHead(doc: DOM.Document, markup: string) {
 }
 
 // Insert the viewer bootstrap before any project script or stylesheet.
-export function injectHead(html: string, markup: string) {
+export function injectHead(html: string, markup: string, offset?: number) {
+  if (offset !== undefined) return html.slice(0, offset) + markup + html.slice(offset)
   const doc = parse(html)
   prependHead(doc, markup)
   return serialize(doc)

@@ -7,13 +7,14 @@ import { failure, operations, projectRoot } from '@meldiko/tools'
 const help = `Meldiko · HTML 设计稿
   meldiko init [目录] [--id 项目ID] [--name 名称] [--width 390 --height 844] [--page home --page-name 首页]
   meldiko inspect [目录] [--compact] [--query 名称] [--page ID | --component ID | --theme] [--selector 选择器]
-  meldiko shared [目录] --component ID --create 片段.html | --component ID --patches JSON | --theme JSON
+  meldiko inspect [目录] [--page ID] [--text 文案] [--role 角色] [--target 目标画板] [--limit 数量] [--offset 偏移]
+  meldiko shared [目录] --component ID --create 片段.html | --component ID --patches JSON [--revision 版本] | --theme JSON
   meldiko page add [目录] --id 画板ID [--name 名称] [--html 页面.html | --clone 源ID] [--flow 交互.json]
-  meldiko page update [目录] --id 画板ID [--name 名称] [--note 说明] [--html 页面.html | --patches JSON] [--flow 交互.json]
+  meldiko page update [目录] --id 画板ID [--name 名称] [--note 说明] [--html 页面.html | --patches JSON [--revision 版本]] [--flow 交互.json]
   meldiko validate [目录]
-  meldiko preview [目录] [--page 画板ID | --section 分类或分组ID] [--open]
+  meldiko preview [目录] [--page 画板ID | --section 分类或分组ID] [--open] [--refresh]
   meldiko screenshot [目录] --page 画板ID [--output 相对路径.png] [--width 宽 --height 高] [--scale 1|2|3]
-  meldiko export [目录]
+  meldiko export [目录] [--refresh]
 
 所有命令均支持 --json，目录默认为项目根目录下的 meldiko/。
 init 和 page add 可以用 --section、--group 选择位置，用 --section-name、--group-name 指定新名称。
@@ -36,9 +37,15 @@ const strings = [
   'html',
   'flow',
   'patches',
+  'revision',
   'component',
   'selector',
   'query',
+  'text',
+  'role',
+  'target',
+  'limit',
+  'offset',
   'clone',
   'create',
   'output',
@@ -49,6 +56,7 @@ function parse() {
     options: {
       ...Object.fromEntries(strings.map((key) => [key, { type: 'string' }])),
       compact: { type: 'boolean' },
+      refresh: { type: 'boolean' },
       theme: { type: process.argv[2] === 'shared' ? 'string' : 'boolean' },
       json: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
@@ -65,7 +73,7 @@ function parse() {
     if (flag === 'json') continue
     const key = flag.replace(/-([a-z])/g, (_, c) => c.toUpperCase())
     if (!Object.hasOwn(op.schema.shape, key)) throw new Error(`${command} 不支持 --${flag}`)
-    if (['width', 'height', 'scale'].includes(key)) input[key] = Number(value)
+    if (['width', 'height', 'scale', 'limit', 'offset'].includes(key)) input[key] = Number(value)
     else if (typeof value === 'string' && ['html', 'create', 'flow', 'patches', 'theme'].includes(key)) {
       const markup = key === 'html' || key === 'create'
       const inline = value.trimStart().startsWith(markup ? '<' : key === 'patches' ? '[' : '{')
@@ -84,6 +92,8 @@ function report(result) {
     if (board.source) console.log(board.source)
   }
   for (const message of result.warnings) console.warn(message)
+  if (result.thumbnails)
+    console.log(`缩略图 · 生成 ${result.thumbnails.rendered} 张，复用 ${result.thumbnails.reused} 张`)
   const path = result.url ?? result.entry ?? result.output ?? result.directory
   if (path) console.log(path)
 }

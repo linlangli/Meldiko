@@ -14,6 +14,9 @@ const bar = $('bar'),
 const dialog = $('search'),
   query = $('query')
 const hints = $('hints')
+const picker = $('pick'),
+  locationDialog = $('location')
+let picking = false
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 let active, frame, current, lastGallery, locateClip
 // History entries can survive a reload, while the in-memory page snapshots cannot.
@@ -193,6 +196,7 @@ function route(action, params) {
 }
 function handleKey(key) {
   if (!active) return
+  if (picking && key === 'Escape') return setPicking(false)
   if (key === 'Escape') visit('all')
   if (key === 'ArrowLeft') $('prev').click()
   if (key === 'ArrowRight') $('next').click()
@@ -202,19 +206,71 @@ function sendFrame(restore = false) {
     {
       meldiko: 'init',
       hints: hints.checked,
+      picking,
       state: restore ? current.frame : null,
       params: restore ? current.params : null,
     },
     '*',
   )
 }
+function setPicking(enabled) {
+  picking = enabled
+  picker.setAttribute('aria-pressed', String(enabled))
+  picker.querySelector('span').textContent = enabled ? '取消定位' : '定位元素'
+  $('home').textContent = enabled ? '取消定位' : '← 返回总览'
+  $('shortcuts').hidden = enabled
+  $('pick-tip').textContent = enabled ? '点击画板，按住 Alt 可选子元素，Esc 取消' : '选中后可复制修改位置'
+  sendFrame()
+  if (enabled) $('stage').scrollIntoView({ block: 'nearest' })
+}
+picker.onclick = () => setPicking(!picking)
+function showReference(index) {
+  if (!picking || !Number.isSafeInteger(index)) return
+  const ref = design.refs[design.locations[active.id]?.[index]]
+  if (!ref) return
+  setPicking(false)
+  $('selection').textContent = [
+    active.name,
+    ref.component && `共享组件 ${ref.component}（第 ${ref.instance} 处）`,
+    ref.selector.startsWith('@') ? `<${ref.tag}> 元素` : ref.selector,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  $('reference-details').open = false
+  $('reference').value = JSON.stringify({
+    project: project.id,
+    page: active.id,
+    ...ref,
+    viewport: [width, height],
+  })
+  $('copy-status').textContent = '复制后粘贴给 Agent，并说明希望怎样修改。'
+  locationDialog.showModal()
+}
+$('dismiss').onclick = () => locationDialog.close()
+$('reselect').onclick = () => {
+  locationDialog.close()
+  setPicking(true)
+}
+$('copy').onclick = async () => {
+  const field = $('reference')
+  try {
+    await navigator.clipboard.writeText(field.value)
+    $('copy-status').textContent = '已复制，可粘贴给 Agent。'
+  } catch {
+    $('reference-details').open = true
+    field.focus()
+    field.select()
+    $('copy-status').textContent = '位置已选中，请按 ⌘C 或 Ctrl+C 复制。'
+  }
+}
 addEventListener('message', (event) => {
   if (!frame || event.source !== frame.contentWindow) return
   const { meldiko, value } = event.data ?? {}
   if (meldiko === 'ready') sendFrame(true)
+  if (meldiko === 'pick') showReference(value)
   if (meldiko === 'key') handleKey(value)
   if (meldiko === 'state') current.frame = value
-  if (meldiko === 'action') {
+  if (meldiko === 'action' && !picking && !locationDialog.open) {
     const trigger = flows[active.id].triggers.find((t) => t.element === value)
     if (trigger) route(trigger, event.data.params)
   }
@@ -267,6 +323,9 @@ function render(fresh = false) {
   const previous = active
   active = hash.startsWith('page-') ? byId.get(hash.slice(5)) : legacy.get(String(Number(hash)))
   frame = null
+  if (picking) setPicking(false)
+  if (locationDialog.open) locationDialog.close()
+  $('review').hidden = active?.kind !== 'html'
   board.replaceChildren()
   detail.hidden = !active
   document.body.classList.toggle('wide-detail', Boolean(active) && width > 710)
@@ -323,7 +382,7 @@ function find() {
 }
 $('find').onclick = find
 $('cancel').onclick = () => dialog.close()
-$('home').onclick = () => visit('all')
+$('home').onclick = () => (picking ? setPicking(false) : visit('all'))
 query.oninput = results
 query.onkeydown = (e) => {
   if (e.key === 'Enter' && !e.isComposing) {
@@ -338,7 +397,7 @@ document.addEventListener('click', (e) => {
   visit(a.hash.slice(1))
 })
 addEventListener('keydown', (e) => {
-  if (dialog.open || e.isComposing) return
+  if (dialog.open || locationDialog.open || e.isComposing) return
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault()
     find()

@@ -310,6 +310,7 @@ kbd {
 }
 #stage {
   /* The grid reserves space for the sidebar before the board is scaled. */
+  scroll-margin-top: calc(var(--bar) + 12px);
   width: min(100%, var(--board-width));
   height: clamp(360px, calc(100dvh - var(--bar) - 70px), var(--board-height));
   justify-self: center;
@@ -415,6 +416,56 @@ aside h1 {
 }
 .pager label {
   margin-left: auto;
+}
+#review {
+  padding-bottom: 14px;
+}
+#pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--accent);
+}
+#pick[aria-pressed='true'],
+#location #copy {
+  color: white;
+  background: var(--accent);
+}
+#location {
+  padding: 24px;
+}
+#location h2 {
+  font-size: 20px;
+}
+#selection {
+  margin: 8px 0 14px;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+#reference-details summary {
+  font-size: 14px;
+  cursor: pointer;
+}
+#reference {
+  width: 100%;
+  margin-top: 8px;
+  padding: 12px;
+  resize: vertical;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  background: var(--paper);
+  font:
+    13px/1.6 ui-monospace,
+    monospace;
+}
+#copy-status {
+  margin: 8px 0 20px;
+  color: var(--muted);
+  font-size: 14px;
+}
+#dismiss {
+  margin-right: auto;
 }
 dialog {
   border: 0;

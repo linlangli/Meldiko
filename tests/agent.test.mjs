@@ -145,6 +145,10 @@ test('CLI and stdio MCP can exchange projects, update HTML and flows, and delive
   const single = cli(['screenshot', b, '--page', 'home', '--output', 'review/start.png'])
   assert.deepEqual(size(readFileSync(single.output)), [414, 760])
   const link = (await call('preview_open', { directory: a, page: 'home' })).structuredContent
+  assert.deepEqual(link.thumbnails, { rendered: 2, reused: 0 })
+  assert.deepEqual(cli(['preview', a]).thumbnails, { rendered: 0, reused: 2 })
+  const rebuilt = await call('project_export', { directory: a, refresh: true })
+  assert.deepEqual(rebuilt.structuredContent.thumbnails, { rendered: 2, reused: 0 })
   assert.equal(link.url, pathToFileURL(join(aa, 'dist/index.html')).href + '#page-home')
   assert.match(cli(['preview', b, '--section', 'walks']).url, /#walks$/)
   const entry = (await call('project_export', { directory: b })).structuredContent.entry
@@ -457,4 +461,108 @@ test('CLI and fixed MCP workspaces leave an unrelated ignore path alone', async 
   const call = await connect(t, fixed)
   await call('project_init', { directory: 'sample' })
   assert.equal(text(other), 'untouched')
+})
+
+test('manifest, element and compact reads do not compile unrelated pages', async (t) => {
+  const { root, cli } = workspace(t)
+  const call = await connect(t, root)
+  const directory = 'quick'
+  cli(['init', directory, '--html', '<main data-page="home"><h1 id="welcome">你好</h1></main>'])
+  cli(['page', 'add', directory, '--id', 'other'])
+  const inspect = async (args) => (await call('project_inspect', { directory, ...args })).structuredContent
+  const before = await inspect({ page: 'home', compact: true })
+  rmSync(join(root, directory, 'pages/main/other.html'))
+  assert.deepEqual((await inspect({ query: 'OTHER' })).boards, [{ id: 'other', name: 'other' }])
+  const list = await inspect({ limit: 1 })
+  assert.deepEqual(list, {
+    ok: true,
+    total: 2,
+    next: 1,
+    boards: [{ id: 'home', name: '首页', kind: 'html' }],
+  })
+  const second = cli(['inspect', directory, '--compact', '--offset', '1', '--limit', '1'])
+  assert.equal(second.boards[0].id, 'other')
+  assert.ok(!('next' in second))
+  assert.deepEqual(await inspect({ page: 'home', compact: true }), before)
+  assert.equal((await inspect({ page: 'home', selector: '#welcome' })).text, '你好')
+  assert.equal((await inspect({ page: 'home', role: 'heading' })).matches[0].selector, '#welcome')
+  await call('project_validate', { directory }, true)
+  await call('page_update', { directory, id: 'home', patches: [{ selector: 'h1', text: '修改' }] }, true)
+  assert.equal((await inspect({ page: 'home', selector: 'h1' })).text, '你好')
+  await call('project_inspect', { directory, query: 'home', role: 'button' }, true)
+  await call('project_inspect', { directory, text: '你好', limit: 0 }, true)
+})
+
+test('element search resolves nested components, action destinations and safe duplicate selectors', async (t) => {
+  const { root, cli } = workspace(t)
+  const call = await connect(t, root)
+  const directory = 'references'
+  const run = async (name, args) => (await call(name, { directory, ...args })).structuredContent
+  const inspect = (args) => run('project_inspect', args)
+  await run('project_init', {})
+  await run('page_add', { id: 'route' })
+  await run('shared_update', {
+    component: 'go',
+    create: '<button data-action="open"><span>查看路线</span></button>',
+  })
+  await run('shared_update', { component: 'card', create: '<template data-component="go"></template>' })
+  await run('shared_update', { component: 'chip', create: '<i>热门</i>' })
+  const html =
+    '<main data-page="home"><template data-component="card"></template><span>重复</span><span>重复</span><input value="secret">' +
+    '<template data-component="chip"></template>'.repeat(2) +
+    '</main>'
+  await run('page_update', { id: 'home', html, flow: outbound })
+  const params = { page: 'home', text: '查看', role: 'button', target: 'route' }
+  const result = await inspect(params)
+  assert.deepEqual(
+    cli(['inspect', directory, '--page', 'home', '--text', '查看', '--role', 'button', '--target', 'route']),
+    result,
+  )
+  assert.equal(result.total, 1)
+  const match = result.matches[0]
+  assert.equal(match.component, 'go')
+  assert.equal(match.selector, '[data-action=open]')
+  assert.equal(match.target, 'route')
+  assert.equal((await inspect({ ...params, target: 'home' })).total, 0)
+  const el = await inspect({ component: match.component, selector: match.selector })
+  assert.equal(el.revision, match.revision)
+  assert.deepEqual(el.affected, ['home'])
+  assert.equal((await inspect({ text: 'secret' })).total, 0)
+  assert.deepEqual(
+    (await inspect({ text: '热门' })).matches.map((m) => m.instance),
+    [1, 2],
+  )
+  const results = await inspect({ text: '重复', limit: 1 })
+  assert.equal(results.total, 2)
+  const {
+    matches: [{ selector }],
+  } = await inspect({ text: '重复', offset: results.next, limit: 1 })
+  assert.match(selector, /^@/)
+  assert.equal((await inspect({ page: 'home', selector })).text, '重复')
+  const edit = { id: 'home', patches: [{ selector, text: '已改' }] }
+  await run('page_update', edit)
+  assert.match((await inspect({ page: 'home' })).boards[0].source, /<span>重复<\/span><span>已改<\/span>/)
+  assert.match(
+    (await call('page_update', { directory, ...edit }, true)).structuredContent.error,
+    /版本已变化/,
+  )
+})
+
+test('revisions protect stable selectors in page and component feedback', async (t) => {
+  const { root } = workspace(t)
+  const directory = join(root, 'feedback')
+  const run = (name, args) => operations[name].execute({ directory, ...args })
+  await run('project_init', { html: '<main data-page="home"><h1>旧标题</h1></main>' })
+  await run('shared_update', { component: 'label', create: '<b>旧标签</b>' })
+  for (const [op, scope, target, selector] of [
+    ['page_update', { page: 'home' }, { id: 'home' }, 'h1'],
+    ['shared_update', { component: 'label' }, { component: 'label' }, 'b'],
+  ]) {
+    const read = () => run('project_inspect', { ...scope, selector })
+    const { revision } = await read()
+    const edit = (text) => run(op, { ...target, revision, patches: [{ selector, text }] })
+    await edit('新文案')
+    await assert.rejects(edit('过期的反馈'), /版本已变化/)
+    assert.equal((await read()).text, '新文案')
+  }
 })

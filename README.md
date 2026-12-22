@@ -37,7 +37,9 @@ npm run demo
 
 双击 `examples/sound-isle/dist/index.html` 打开「声屿」。在「发现音乐」点击「潮汐来信」，向下滚动专辑曲目，从底部播放器进入播放页。试试切歌、收藏，再返回检查列表位置。播放进度使用本地模拟数据，无实际音频。
 
-生成缩略图需要本机的 Chrome 或 Playwright Chromium。缺少浏览器时运行 `npx playwright install chromium`。交付时复制整个 `dist/` 即可，接收方只需浏览器，可以断网打开。生成目录不提交到 Git。
+在 HTML 画板详情点击「定位元素」，选中控件，再点「复制位置」。把复制的内容和修改要求一起发给 Agent，例如「只把这一页的按钮换成深色」。按住 Alt（Mac 的 Option）可选择按钮里的子元素，Esc 取消。图片画板沿用原有热区交互。
+
+再次预览或导出时会校验整个项目，只重拍变化或缺失的自动缩略图。时间、随机数据等动态内容需要更新时可加 `--refresh` 强制重拍。生成缩略图需要本机的 Chrome 或 Playwright Chromium。缺少浏览器时运行 `npx playwright install chromium`。交付时复制整个 `dist/` 即可，接收方只需浏览器，可以断网打开。生成目录不提交到 Git。
 
 ## 让 Agent 开始设计
 
@@ -51,10 +53,10 @@ npm run --silent meldiko -- page add ./walk --id route --name 步行路线
 npm run --silent meldiko -- preview ./walk --page home
 ```
 
-在已有项目中，使用 `inspect --compact` 查看画板简表，或用 `--page discover --selector h1` 仅读标题。小改动可以只传[局部补丁](docs/Agent接入.md#小改动只传差异)，相似页面可以直接克隆。只改发现页时编辑[画板源码](examples/sound-isle/pages/listen/discover.html)，全局换色时编辑[主题](examples/sound-isle/tokens/theme.css)。也可用 `page update` 同时提交 HTML 和交互。校验后截图检查布局，再导出完整目录。
+在已有项目中，使用 `inspect --limit 5` 查看前五张画板，或用 `--page discover --selector h1` 仅读标题。小改动可以只传[局部补丁](docs/Agent接入.md#小改动只传差异)，相似页面可以直接克隆。只改发现页时编辑[画板源码](examples/sound-isle/pages/listen/discover.html)，全局换色时编辑[主题](examples/sound-isle/tokens/theme.css)。也可用 `page update` 同时提交 HTML 和交互。校验后截图检查布局，再导出完整目录。
 
 ```sh
-npm run --silent meldiko -- inspect examples/sound-isle --json
+npm run --silent meldiko -- inspect examples/sound-isle --page discover --role button --text 潮汐来信 --json
 npm run meldiko -- validate examples/sound-isle
 npm run meldiko -- screenshot examples/sound-isle --page discover
 npm run meldiko -- export examples/sound-isle

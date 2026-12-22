@@ -91,7 +91,7 @@ JSON 清单中的路径从项目根目录解析，写作 `pages/bills/expense.ht
 
 ## 4. 画板与样式
 
-每张 HTML 画板是完整的 UTF-8 文档，声明语言、标题和 viewport。用一个 `main[data-page]` 包裹画板，属性值与清单 ID 相同。画板只包含产品界面。设备外框、搜索、翻页、评审说明和热区提示由 Viewer 统一提供。
+每张 HTML 画板是完整的 UTF-8 文档，声明语言、标题和 viewport。用一个 `main[data-page]` 包裹画板，属性值与清单 ID 相同。画板只包含产品界面。设备外框、搜索、翻页、评审说明和热区提示由 Viewer 统一提供。优先给需要反复修改的控件设置稳定的 `id` 或已绑定的 `data-action`，方便在预览中选中并复制位置。`data-meldiko-ref` 为导出器保留属性，设计源码中不要使用。
 
 ### `tokens/theme.css`
 

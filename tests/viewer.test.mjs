@@ -14,7 +14,8 @@ import {
 } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { loadProject } from '@meldiko/core'
-import { exportProject, launchBrowser } from '@meldiko/viewer'
+import { operations } from '@meldiko/tools'
+import { exportProject, exportWithStats, launchBrowser } from '@meldiko/viewer'
 
 let browser
 before(async () => {
@@ -34,7 +35,7 @@ function fixture(t, copy) {
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(path, typeof value === 'string' ? value : JSON.stringify(value))
   }
-  async function open(width = 1280) {
+  async function open(width = 1280, hasTouch = false) {
     const bundle = loadProject(root)
     const entry = await exportProject(bundle)
     const dest = join(dir, '离线 preview')
@@ -43,6 +44,7 @@ function fixture(t, copy) {
     const page = await browser.newPage({
       offline: true,
       reducedMotion: 'reduce',
+      hasTouch,
       viewport: { width, height: 864 },
     })
     page.setDefaultTimeout(4000)
@@ -234,6 +236,7 @@ test('mixed boards, embedded animation, numeric link and local media in a moved 
   const { page, frame, url } = await open()
   assert.equal(await page.title(), '<Mix> · Meldiko')
   await page.goto(url + '#9')
+  assert.equal(await page.locator('#pick').isVisible(), false)
   await page.locator('.hot').click()
   await frame.locator('[data-motion] svg').waitFor()
   await frame.locator('button').click()
@@ -463,3 +466,143 @@ qTest(
     )
   },
 )
+
+test('incremental export verifies previous thumbnails, handles refresh and republishes all HTML', async (t) => {
+  const { root, put } = pocket(t)
+  const read = (file) => readFileSync(join(root, file), 'utf8')
+  const build = async (rendered, reused, refresh = false) => {
+    const result = await exportWithStats(loadProject(root), refresh)
+    assert.deepEqual(result.thumbnails, { rendered, reused })
+    return read('dist/boards/all-bills.html')
+  }
+  const initial = await build(2, 0)
+  const manifest = JSON.parse(read('project.json'))
+  manifest.pages[0].name = '新标题'
+  put('project.json', manifest)
+  put('dist/boards/all-bills.html', 'old html')
+  assert.equal(await build(0, 2), initial)
+  assert.match(read('dist/viewer/data.js'), /新标题/)
+  const page = 'pages/bills/all-bills.html'
+  put(page, read(page).replace('记一笔', '新增'))
+  const edited = await build(1, 1)
+  assert.match(edited, /新增/)
+  const index = read('dist/viewer/thumbnails.json')
+  assert.equal(await build(2, 0, true), edited)
+  assert.equal(read('dist/viewer/thumbnails.json'), index)
+  put('dist/previews/all-bills.png', 'broken')
+  await build(1, 1)
+  rmSync(join(root, 'dist/previews/expense.png'))
+  await build(1, 1)
+  put('dist/viewer/thumbnails.json', 'invalid')
+  await build(2, 0)
+  const theme = 'tokens/theme.css'
+  put(theme, read(theme).replace('#245bea', '#123456'))
+  await build(2, 0)
+  manifest.viewport.width++
+  put('project.json', manifest)
+  await build(2, 0)
+  put('assets/fixed.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>')
+  manifest.pages[0].cover = 'assets/fixed.svg'
+  put('project.json', manifest)
+  await build(0, 1)
+  assert.equal(existsSync(join(root, 'dist/previews/all-bills.png')), false)
+})
+
+test('offline picker copies only source references, preserves navigation and supports manual copy', async (t) => {
+  const { root, put, open } = pocket(t)
+  const src = 'pages/bills/all-bills.html'
+  const button = '<button type="button" data-action="add-expense">记一笔</button>'
+  put(
+    src,
+    readFileSync(join(root, src), 'utf8').replace(
+      button,
+      '<template data-component="panel"></template><input id="amount" value="private-default">',
+    ),
+  )
+  put('components/panel.html', '<template data-component="add"></template>')
+  put('components/add.html', button.replace('记一笔', '<span>记一笔</span>'))
+  const search = await operations.project_inspect.execute({
+    directory: root,
+    page: 'all-bills',
+    role: 'button',
+  })
+  const { page, frame, url } = await open()
+  await page.locator('#tile-all-bills').click()
+  const pick = page.locator('#pick'),
+    field = page.locator('#reference')
+  await frame.locator('#amount').fill('private-value')
+  await pick.click()
+  await frame.locator('html[data-meldiko-picking]').waitFor()
+  await frame.locator('span').hover()
+  await frame.locator('button[data-meldiko-highlight]').waitFor()
+  await frame.locator('span').click()
+  await page.locator('#location').waitFor()
+  assert.equal(page.url(), url + '#page-all-bills')
+  const value = await field.inputValue()
+  const { role, text, target, ...ref } = search.matches[0]
+  assert.deepEqual(JSON.parse(value), { project: 'pocket', ...ref, viewport: [402, 874] })
+  assert.equal(ref.component, 'add')
+  assert.equal(ref.selector, '[data-action=add-expense]')
+  assert.equal(await page.evaluate(() => document.querySelector('#board iframe').contentDocument), null)
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (text) => {
+          window.copied = text
+        },
+      },
+    }),
+  )
+  await page.locator('#copy').click()
+  assert.equal(await page.evaluate(() => window.copied), value)
+  await page.locator('#reselect').click()
+  await frame.locator('html[data-meldiko-picking]').waitFor()
+  const input = frame.locator('#amount')
+  await input.evaluate((el) => (el.disabled = true))
+  await input.click({ force: true })
+  await page.locator('#location').waitFor()
+  assert.equal(JSON.parse(await field.inputValue()).selector, '#amount')
+  await input.evaluate((el) => (el.disabled = false))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.locator('#reselect').click()
+  await frame.locator('html[data-meldiko-picking]').waitFor()
+  await frame.locator('#amount').click()
+  await page.locator('#location').waitFor()
+  const inputRef = await field.inputValue()
+  assert.equal(JSON.parse(inputRef).selector, '#amount')
+  assert.doesNotMatch(inputRef, /private|file:|Users|\/pages\//)
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async () => {
+      throw Error('denied')
+    }
+  })
+  await page.locator('#copy').click()
+  await page
+    .locator('#copy-status')
+    .getByText(/Ctrl\+C/)
+    .waitFor()
+  assert.equal(await field.evaluate((el) => el.selectionEnd - el.selectionStart), inputRef.length)
+  await page.keyboard.press('Escape')
+  await pick.click()
+  await page.keyboard.press('Escape')
+  assert.equal(await pick.getAttribute('aria-pressed'), 'false')
+  await frame.locator('button').click()
+  await page.waitForURL(url + '#page-expense')
+})
+
+test('touch picking scrolls below the sticky toolbar and catches a tap on static text', async (t) => {
+  const { page, frame } = await fixture(t, 'examples/sound-isle').open(375, true)
+  await page.locator('#tile-discover').tap()
+  await frame.locator('h1').waitFor()
+  await page.locator('#pick').tap()
+  await frame.locator('html[data-meldiko-picking]').waitFor()
+  const stage = await page.locator('#stage').boundingBox()
+  const bar = await page.locator('#bar').boundingBox()
+  assert.ok(stage.y >= bar.height)
+  await frame.locator('h1').tap()
+  await page.locator('#location').waitFor()
+  const ref = JSON.parse(await page.locator('#reference').inputValue())
+  assert.equal(ref.selector, 'h1')
+  assert.equal(ref.page, 'discover')
+})
