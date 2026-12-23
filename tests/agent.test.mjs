@@ -566,3 +566,113 @@ test('revisions protect stable selectors in page and component feedback', async 
     assert.equal((await read()).text, '新文案')
   }
 })
+
+test('import reuses static HTML and its local dependencies, then previews offline without the original site', async (t) => {
+  const { root, cli } = workspace(t)
+  const site = join(root, 'web')
+  const design = join(root, 'meldiko')
+  mkdirSync(join(site, 'shop'), { recursive: true })
+  mkdirSync(join(site, 'styles'))
+  mkdirSync(join(site, 'images'))
+  const entry = join(site, 'shop/index.html')
+  const original = `<!doctype html><html lang="zh"><head><title>商店</title>
+<link rel="stylesheet" href="/styles/site.css?v=3"><script src="/business.js"></script></head>
+<body><div class="card"><h1>产品目录</h1><img alt="标志" src="../images/图标%20A.svg">
+<form action="/buy"><input type="hidden" value="private-token"><input value="private-user"><textarea>private-note</textarea></form>
+<a href="product.html" onclick="location.href='/checkout'">详情</a></div></body></html>`
+  writeFileSync(entry, original)
+  writeFileSync(
+    join(site, 'styles/site.css'),
+    '@import "./theme.css"; .card {padding:18px;background-image:url(/images/图标%20A.svg)}',
+  )
+  writeFileSync(join(site, 'styles/theme.css'), 'h1 {color:rgb(30, 40, 50)}')
+  writeFileSync(
+    join(site, 'images/图标 A.svg'),
+    '<svg xmlns="http://www.w3.org/2000/svg" width="42" height="24"><rect width="42" height="24" fill="green"/></svg>',
+  )
+  writeFileSync(join(site, 'business.js'), 'throw Error("private-script")')
+  writeFileSync(join(site, 'unused.png'), 'unreferenced')
+  const command = ['import', 'meldiko', '--root', 'web', '--from', 'shop/index.html', '--id', 'catalog']
+  const first = cli([...command, '--width', '1280', '--height', '720'])
+  assert.equal(first.assets, 3)
+  assert.equal(first.page, 'catalog')
+  assert.deepEqual(first.removed, { scripts: 1, events: 1, links: 1, srcsets: 0 })
+  assert.equal(text(entry), original)
+  assert.equal(text(join(design, '.gitignore')), '/dist/\n')
+  assert.ok(!existsSync(join(design, 'assets/imported/unused.png')))
+  assert.ok(!existsSync(join(design, 'assets/imported/business.js')))
+  const imported = text(join(design, 'pages/main/catalog.html'))
+  assert.doesNotMatch(imported, /private-|<script|onclick|\/buy|product.html/)
+  assert.match(imported, /data-page="catalog"/)
+  assert.match(imported, /href="#"/)
+  assert.match(cli(command, undefined, 1).error, /已存在/)
+  writeFileSync(
+    join(site, 'shop/product.html'),
+    '<link rel="stylesheet" href="../styles/site.css"><main class="card"><h1>产品详情</h1></main>',
+  )
+  const second = cli([
+    'import',
+    'meldiko',
+    '--root',
+    'web',
+    '--from',
+    'shop/product.html',
+    '--id',
+    'product',
+    '--name',
+    '详情',
+  ])
+  assert.equal(second.pages, 2)
+  assert.deepEqual(second.viewport, { width: 1280, height: 720 })
+  assert.equal(text(join(design, 'pages/main/catalog.html')), imported)
+  assert.deepEqual(cli(['inspect', 'meldiko', '--query', '商店']).boards, [{ id: 'catalog', name: '商店' }])
+  rmSync(site, { recursive: true })
+  const preview = cli(['preview', 'meldiko', '--page', 'catalog'])
+  const browser = await launchBrowser()
+  t.after(() => browser.close())
+  const page = await browser.newPage({ offline: true })
+  page.setDefaultTimeout(4000)
+  await page.goto(preview.url)
+  const frame = page.frameLocator('#board iframe')
+  assert.equal(await frame.locator('h1').evaluate((el) => getComputedStyle(el).color), 'rgb(30, 40, 50)')
+  assert.equal(await frame.locator('.card').evaluate((el) => getComputedStyle(el).padding), '18px')
+  assert.equal(await frame.locator('img').evaluate((el) => el.naturalWidth), 42)
+  assert.equal(await frame.locator('body').evaluate(() => innerWidth), 1280)
+})
+
+test('import rejects app shells, escaping dependencies and asset collisions without publishing partial pages', (t) => {
+  const { root, cli } = workspace(t)
+  const site = join(root, 'site')
+  mkdirSync(site)
+  const entry = join(site, 'index.html')
+  const design = join(root, 'meldiko')
+  const command = ['import', 'meldiko', '--root', 'site', '--from', 'index.html', '--id']
+  writeFileSync(join(root, 'outside.png'), 'outside')
+  symlinkSync(join(root, 'outside.png'), join(site, 'link.png'))
+  for (const [html, message] of [
+    ['<div id="app"></div><script type="module" src="/app.js"></script>', /静态页面内容/],
+    ['<img src="..%2Foutside.png">', /越界/],
+    ['<img src="link.png">', /符号链接/],
+    ['<img src="https://example.org/a.png">', /外部资源/],
+    ['<main>一</main><main>二</main>', /多个 main/],
+    ['<p>内容</p><link rel="stylesheet" href="missing.css">', /文件不存在/],
+  ]) {
+    writeFileSync(entry, html)
+    assert.match(cli([...command, 'home'], undefined, 1).error, message)
+    assert.ok(!existsSync(design))
+  }
+  writeFileSync(entry, '<style>@import "/main.css";</style><h1>首页</h1>')
+  const css = join(site, 'main.css')
+  writeFileSync(css, 'h1{color:green}')
+  cli([...command, 'home'])
+  const previous = text(join(design, 'project.json'))
+  writeFileSync(css, 'h1{color:red}')
+  assert.match(cli([...command, 'other'], undefined, 1).error, /同名资源/)
+  assert.equal(text(join(design, 'assets/imported/main.css')), 'h1{color:green}')
+  writeFileSync(entry, '<main><img src="new.svg"><b id="a">1</b><b id="a">2</b></main>')
+  writeFileSync(join(site, 'new.svg'), '<svg/>')
+  assert.match(cli([...command, 'other'], undefined, 1).error, /重复项/)
+  assert.ok(!existsSync(join(design, 'assets/imported/new.svg')))
+  assert.ok(!existsSync(join(design, 'pages/main/other.html')))
+  assert.equal(text(join(design, 'project.json')), previous)
+})

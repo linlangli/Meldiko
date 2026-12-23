@@ -20,6 +20,7 @@ import { starter, theme } from './starter.ts'
 
 type Placement = { section?: string; sectionName?: string; group?: string; groupName?: string }
 type Init = Placement & {
+  assets?: Map<string, Buffer>
   id?: string
   name?: string
   width?: number
@@ -29,6 +30,7 @@ type Init = Placement & {
   html?: string
 }
 type Edit = {
+  assets?: Map<string, Buffer>
   id: string
   name?: string
   note?: string
@@ -37,9 +39,21 @@ type Edit = {
   revision?: string
   flow?: Partial<Flow>
 }
-type Change = { file: string; text: string; create?: boolean; revision?: string }
+type Change = { file: string; text: string | Buffer; create?: boolean; revision?: string }
 const json = (obj: unknown) => JSON.stringify(obj, null, 2) + '\n'
 const exists = (file: string) => lstatSync(file, { throwIfNoEntry: false })
+
+// Imported files take part in the same validation, collision checks and rollback as the page.
+function assetChanges(root: string, assets?: Map<string, Buffer>): Change[] {
+  const changes: Change[] = []
+  for (const [file, bytes] of assets ?? []) {
+    const path = outputPath(root, file)
+    if (exists(path)) {
+      check(readFileSync(path).equals(bytes), file, '已有同名资源内容不同，请调整导入路径')
+    } else changes.push({ file, text: bytes, create: true })
+  }
+  return changes
+}
 
 // Validate the new sources together, including links to a page being added in this edit.
 // Use real files for everything else, without copying large projects or rewriting unrelated files.
@@ -136,7 +150,8 @@ export function initProject(directory: string, options: Init = {}) {
   try {
     return publish(root, [
       { file: 'project.json', text: json(project), create: true },
-      { file: project.tokens!, text: theme, create: true },
+      { file: project.tokens!, text: options.assets ? ':root {}\n' : theme, create: true },
+      ...assetChanges(root, options.assets),
       { file: page.src, text: options.html ?? starter(project, page), create: true },
     ])
   } catch (error) {
@@ -176,7 +191,7 @@ function edit(directory: string, options: Edit & Placement, adding: boolean) {
   // Keep extension fields, including those not interpreted by the renderer.
   const project: Project = JSON.parse(files.read(manifestFile).toString())
   const original = JSON.stringify(project)
-  const changes: Change[] = []
+  const changes = assetChanges(files.root, options.assets)
   check(!options.patches || options.html === undefined, options.id, 'patches 与 html 互斥')
   check(!options.revision || options.patches, options.id, 'revision 需要 patches')
   let page = project.pages.find((p) => p.id === options.id)

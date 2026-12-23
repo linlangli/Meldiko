@@ -2,9 +2,10 @@
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { join } from 'node:path'
-import { failure, operations, projectRoot } from '@meldiko/tools'
+import { failure, importCommand, operations, projectRoot } from '@meldiko/tools'
 
 const help = `Meldiko · HTML 设计稿
+  meldiko import [目录] --id 画板ID --from 页面.html [--root 站点根目录] [--name 页面名称] [--width 宽 --height 高]
   meldiko init [目录] [--id 项目ID] [--name 名称] [--width 390 --height 844] [--page home --page-name 首页]
   meldiko inspect [目录] [--compact] [--query 名称] [--page ID | --component ID | --theme] [--selector 选择器]
   meldiko inspect [目录] [--page ID] [--text 文案] [--role 角色] [--target 目标画板] [--limit 数量] [--offset 偏移]
@@ -17,11 +18,14 @@ const help = `Meldiko · HTML 设计稿
   meldiko export [目录] [--refresh]
 
 所有命令均支持 --json，目录默认为项目根目录下的 meldiko/。
+import 的 --from 相对 --root（默认当前目录）。首次创建项目，后续仅新增画板，保留原视口。
 init 和 page add 可以用 --section、--group 选择位置，用 --section-name、--group-name 指定新名称。
 init 也支持 --html。--html 和 --flow 接受文件路径、内联内容或 -（标准输入）。
 preview 默认返回本地 URL，指定 --open 时用系统浏览器打开。`
 
 const strings = [
+  'from',
+  'root',
   'id',
   'name',
   'width',
@@ -65,7 +69,7 @@ function parse() {
   })
   if (!positionals.length || values.help) return
   const command = positionals[0] === 'page' ? positionals.splice(0, 2).join(' ') : positionals.shift()
-  const op = Object.values(operations).find((o) => o.command === command)
+  const op = [importCommand, ...Object.values(operations)].find((o) => o.command === command)
   if (!op || positionals.length > 1) throw new Error(help)
   if (Object.values(values).filter((v) => v === '-').length > 1) throw new Error('标准输入只能用于一个参数')
   const input = { directory: positionals[0] ?? join(projectRoot(), 'meldiko') }
@@ -92,6 +96,12 @@ function report(result) {
     if (board.source) console.log(board.source)
   }
   for (const message of result.warnings) console.warn(message)
+  if (result.removed) {
+    const { scripts, events, links, srcsets } = result.removed
+    console.log(
+      `引用 ${result.assets} 个本地资源，移除 ${scripts} 个脚本、${events} 个事件、${srcsets} 个 srcset，${links} 个链接待绑定`,
+    )
+  }
   if (result.thumbnails)
     console.log(`缩略图 · 生成 ${result.thumbnails.rendered} 张，复用 ${result.thumbnails.reused} 张`)
   const path = result.url ?? result.entry ?? result.output ?? result.directory

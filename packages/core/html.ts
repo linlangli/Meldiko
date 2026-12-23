@@ -7,7 +7,7 @@ import { check, ProjectFiles, resolveRef, unique } from './files.ts'
 import { attr, indexElements, selectable, type ElementRef } from './elements.ts'
 import { id, type Flow, type Page } from './schema.ts'
 
-const mime = new Map(
+export const mime = new Map(
   Object.entries({
     '.css': 'text/css',
     '.js': 'text/javascript',
@@ -28,6 +28,34 @@ const mime = new Map(
     '.webm': 'video/webm',
   }),
 )
+
+export function rewriteCss(
+  text: string,
+  owner: string,
+  resolve: (url: string, requiredType?: string) => string,
+) {
+  const sheet = postcss.parse(text, { from: owner })
+  function rewrite(input: string, isImport = false) {
+    const parsed = values(input)
+    parsed.walk((node) => {
+      if (node.type === 'function' && node.value.toLowerCase() === 'url') {
+        const ref = node.nodes.find((n) => n.type === 'word' || n.type === 'string')
+        check(ref, owner, '无效的 CSS url()')
+        ref.value = resolve(ref.value, isImport ? 'text/css' : undefined)
+        return false
+      }
+      if (isImport && node.type === 'string') node.value = resolve(node.value, 'text/css')
+    })
+    return parsed.toString()
+  }
+  sheet.walkDecls((d) => {
+    d.value = rewrite(d.value)
+  })
+  sheet.walkAtRules(/^import$/i, (r) => {
+    r.params = rewrite(r.params, true)
+  })
+  return sheet.toString()
+}
 
 // Pack only referenced resources. A sandboxed file: iframe has an opaque origin;
 // relative URLs, local fonts and fetch() cannot be relied on in that context.
@@ -84,27 +112,7 @@ export function compilePage(
   }
 
   function css(text: string, owner: string, stack: string[]) {
-    const sheet = postcss.parse(text, { from: owner })
-    function rewrite(input: string, isImport = false) {
-      const parsed = values(input)
-      parsed.walk((node) => {
-        if (node.type === 'function' && node.value.toLowerCase() === 'url') {
-          const ref = node.nodes.find((n) => n.type === 'word' || n.type === 'string')
-          check(ref, owner, '无效的 CSS url()')
-          ref.value = resource(owner, ref.value, stack, isImport ? 'text/css' : undefined)
-          return false
-        }
-        if (isImport && node.type === 'string') node.value = resource(owner, node.value, stack, 'text/css')
-      })
-      return parsed.toString()
-    }
-    sheet.walkDecls((d) => {
-      d.value = rewrite(d.value)
-    })
-    sheet.walkAtRules(/^import$/i, (r) => {
-      r.params = rewrite(r.params, true)
-    })
-    return sheet.toString()
+    return rewriteCss(text, owner, (url, type) => resource(owner, url, stack, type))
   }
 
   function visit(parent: DOM.ParentNode, owner: string, stack: string[]) {

@@ -88,6 +88,20 @@ MCP 由客户端按需以标准输入输出（stdio）启动，不监听网络�
 - 项目写入先校验候选版本，失败时保留已有设计。CLI 失败退出码为 1，操作错误通过 `ok: false` 与 `error` 说明。MCP 操作失败会标记 `isError`。项目文件与截图的写入范围限定在设计项目内。
 - 共享组件、样式、素材与脚本可用 Agent 的工作区文件工具修改。MCP 提供面向画板的操作，未开放任意文件读写。
 
+## 从已有 HTML 导入
+
+在业务项目根目录运行插件自带的 CLI。读取站点源文件的 `import` 仅在本地 CLI 提供，MCP 仍只访问设计目录。假设站点根目录为 `web/`，可按下面的命令补建两页。
+
+```sh
+node "$HOME/.meldiko/current/packages/cli/meldiko.mjs" import ./meldiko --root web --from index.html --id home --name 首页 --width 1440 --height 900
+node "$HOME/.meldiko/current/packages/cli/meldiko.mjs" import ./meldiko --root web --from shop/detail.html --id detail --name 详情
+node "$HOME/.meldiko/current/packages/cli/meldiko.mjs" preview ./meldiko --page home --open
+```
+
+`--from` 为相对 `--root` 的 HTML 路径，默认根目录为当前工作目录。静态构建产物可直接将站点根设为构建目录。首次导入创建项目，未指定尺寸时为 390 × 844。后续导入沿用项目视口，支持用 `--section` 和 `--group` 分组。重复 ID 不会覆盖已有设计。
+
+导入器保留可编辑的 HTML，按需复制本地样式及其依赖、图片、字体与媒体到 `assets/imported/`。同路径同内容的文件会复用。它会移除脚本和内联事件，清除表单提交地址与常见输入值，将跨页链接改为占位链接。导入前检查敏感数据和资源许可，导入后按原路由补交互。无静态内容的框架入口需要先取得渲染结果，详见[补稿流程](../skills/meldiko/references/from-existing.md)。
+
 ## 增量预览与反馈
 
 `preview` 和 `export` 会验证完整项目并重新发布整个离线目录。自动缩略图按画板渲染内容、视口和截图设置复用，结果 `thumbnails` 中的 `rendered` 和 `reused` 分别是重拍和复用数。缓存随 `dist/` 一起清除，图片和手工封面不计数。更新时钟、随机数据或系统字体等外部状态后，用 `--refresh`（MCP 传 `refresh:true`）重拍全部自动缩略图。`screenshot` 始终重新渲染。

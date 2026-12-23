@@ -22,6 +22,7 @@ import {
   initProject,
   loadProject,
   outputPath,
+  prepareHtml,
   updatePage,
   updateShared,
   patches,
@@ -333,6 +334,36 @@ function ignorePreview(root: string) {
   const newline = source.includes('\r\n') ? '\r\n' : '\n'
   appendFileSync(file, (source && !source.endsWith('\n') ? newline : '') + '/dist/' + newline)
 }
+
+// Import reads business files under an explicit local source root. Do not expose
+// this operation on the MCP server, which only has access to the design folder.
+export const importCommand = tool(
+  'import',
+  '从本地已有 HTML 补建画板',
+  project.extend({
+    root: name.default('.'),
+    from: name,
+    id,
+    name: name.optional(),
+    width: size,
+    height: size,
+    ...placement,
+  }),
+  ({ directory, root, from, id, name, width, height, ...placement }) => {
+    const existing = existsSync(join(directory, 'project.json'))
+    if (existing && (width || height)) throw new Error('已有设计沿用原视口，请省略 width 和 height')
+    if (lstatSync(directory, { throwIfNoEntry: false })?.isSymbolicLink())
+      throw new Error('禁止通过符号链接导入设计')
+    const { html, assets, title, removed } = prepareHtml(root, from, id)
+    const pageName = name ?? (title || id)
+    const input = { ...placement, html, assets }
+    const bundle = existing
+      ? addPage(directory, { ...input, id, name: pageName })
+      : initProject(directory, { ...input, page: id, pageName, width, height })
+    ignorePreview(bundle.root)
+    return { ...summary(bundle), page: id, assets: assets.size, removed, directory: bundle.root }
+  },
+)
 
 export const operations = {
   project_init: tool(
