@@ -73,11 +73,11 @@ MCP 由客户端按需以标准输入输出（stdio）启动，不监听网络�
 | CLI | MCP 工具 | 输入与结果 |
 | --- | --- | --- |
 | `init` | `project_init` | `id`、`name` 为项目信息。可指定 `width`、`height`、`page`、`pageName` 和首屏 `html`。默认 390 × 844，首屏 ID 为 `home`。 |
-| `inspect` | `project_inspect` | 用 `query` 搜画板、`limit` 查简表，或用 `text`、`role`、`target` 搜元素。单独指定 `page` 时只列出目标画板，HTML 页另含 `boards[0].source`。 |
+| `inspect` | `project_inspect` | 用 `query` 搜画板、`limit` 查简表，或用 `text`、`role`、`target` 搜元素。单独指定 `page` 时只列出目标画板，HTML 页另含 `boards[0].source`。用 `system:true` 查设计变量和组件。 |
 | `page add` | `page_add` | 必填画板 `id`。可传 `name`、`note`、`html` 和 `flow`。传 `clone` 复用同目录源画板，否则未传 HTML 时生成起始页。 |
 | `page update` | `page_update` | 必填已有 HTML 画板 `id`。支持增量 `patches`，也可修改 `name`、`note`、`html` 或 `flow`。名称是总览标题，正文和页面标题写在 HTML 里。 |
 | `shared` | `shared_update` | 新建组件、局部修改共享片段或调整主题变量，返回受影响的画板 ID。 |
-| `validate` | `project_validate` | 检查清单、归属、引用、交互和组件，返回数量与 `warnings`。不会自动清理文件。 |
+| `validate` | `project_validate` | 检查清单、归属、引用、交互和组件，返回数量、`warnings` 与样式检查 `audit`。可选 `visual:true` 渲染可信项目。 |
 | `preview` | `preview_open` | 重新导出并返回 `entry` 和 `url`。可选 `page` 或 `section`（分类或分组 ID）。`--open` 或 `open: true` 会在服务所在机器请求打开浏览器。启动失败时保留链接和入口，返回 `opened: false` 和提示。 |
 | `screenshot` | `screenshot_capture` | 必填 `page`。按当前源码渲染首屏，支持 `width`、`height` 和 `scale`（1 至 3）。返回文件位置和实际像素尺寸，MCP 另附 PNG 内容。 |
 | `export` | `project_export` | 生成可独立移动的 `dist/` 并返回 `entry`。重新导出会整体替换已生成目录。 |
@@ -101,6 +101,26 @@ node "$HOME/.meldiko/current/packages/cli/meldiko.mjs" preview ./meldiko --page 
 `--from` 为相对 `--root` 的 HTML 路径，默认根目录为当前工作目录。静态构建产物可直接将站点根设为构建目录。首次导入创建项目，未指定尺寸时为 390 × 844。后续导入沿用项目视口，支持用 `--section` 和 `--group` 分组。重复 ID 不会覆盖已有设计。
 
 导入器保留可编辑的 HTML，按需复制本地样式及其依赖、图片、字体与媒体到 `assets/imported/`。同路径同内容的文件会复用。它会移除脚本和内联事件，清除表单提交地址与常见输入值，将跨页链接改为占位链接。导入前检查敏感数据和资源许可，导入后按原路由补交互。无静态内容的框架入口需要先取得渲染结果，详见[补稿流程](../skills/meldiko/references/from-existing.md)。
+
+## 设计规范和视觉验收
+
+在业务项目根目录使用已安装的 CLI。后两条命令按需替换截图范围和本地对照图。
+
+```sh
+cli="$HOME/.meldiko/current/packages/cli/meldiko.mjs"
+node "$cli" inspect --system --query 色彩 --limit 5 --json
+node "$cli" validate --visual --page home --width 360 --height 800 --json
+node "$cli" screenshot --page home --width 360 --height 800 --clip '{"x":12,"y":40,"width":320,"height":96}'
+node "$cli" validate --visual --page home --reference review/home.png --json
+```
+
+- `project_inspect` 的 `system:true` 返回 `tokens`、`components` 两个计数及 `items`。按变量名、类别、值或组件 ID 查询，默认每次 12 条。扫描实际引用的主题、CSS 和内嵌样式中的顶层 `:root`，列出引用过的 HTML 组件及代表页。超长值和资源 URL 不进入展示清单。
+- `project_validate` 默认不执行脚本，按文件检查缺失变量和可复用的主题值。传 `visual:true` 可离线检查所有 HTML 画板。用 `page` 限定样式与视觉检查，结构校验仍覆盖全项目。传 `width`、`height` 仅改变本次真实布局视口，不保存设计改动。
+- `preview_open` 和 `project_export` 自动执行视觉检查，含手工封面的 HTML 画板。复用缓存时会带上检查结果。总览的「设计规范」面板展示完整结果。API 的 `audit` 默认只给 5 条，`project_validate` 支持 `limit` 和 `offset` 翻页。首次渲染或 `refresh:true` 会运行画板脚本，仅对可信项目使用。
+- `audit.checked` 和 `skipped` 分别统计已检查的 HTML 和跳过的图片画板。`visual`、`consistency` 是视觉提示和样式建议数。用 `issues` 中的文件、行号、组件或选择器定位。可将其中的 `clip` 原样传给 `screenshot_capture`，沿用检查的视口，以 CSS 像素裁剪。默认保存为 `screenshots/<id>.clip.png`，保留整页截图。
+- `reference` 仅用于指定单张 HTML 画板的视觉校验。使用设计目录内与视口同尺寸的脱敏 PNG。RGB 任一通道相差超过 16 时计入差异，返回 `audit.comparison` 的像素数、百分比与差异包围框。仅在本机内存对比，命令不复制原图到预览。真实数据、字体和时间变化也会引起差异。
+
+成功返回的 `ok` 表示命令完成。文字裁切、遮挡、对比度等提示需要复核，检查范围和例外标记见[设计稿规范](HTML设计稿规范.md#视觉检查范围)。
 
 ## 增量预览与反馈
 

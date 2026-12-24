@@ -187,6 +187,25 @@ export function compilePage(
     page.src,
     `需要唯一的 main[data-page="${page.id}"]`,
   )
+  // Keep a patchable main in the imported source. Only unwrap a pristine
+  // synthetic boundary when rendering, so body > .app still matches.
+  const main = mains[0]
+  const body = main.parentNode
+  if (
+    body &&
+    'tagName' in body &&
+    body.tagName === 'body' &&
+    attr(main, 'data-meldiko-wrapper') !== undefined &&
+    attr(main, 'style') === 'display:contents' &&
+    main.attrs.every((a) =>
+      ['style', 'data-meldiko-wrapper', 'data-meldiko-ref', 'data-page'].includes(a.name),
+    )
+  ) {
+    for (const child of main.childNodes) child.parentNode = body
+    body.childNodes.splice(body.childNodes.indexOf(main), 1, ...main.childNodes)
+    body.attrs = body.attrs.filter((a) => a.name !== 'data-page')
+    body.attrs.push({ name: 'data-page', value: page.id })
+  }
   unique(actions, page.src + ' data-action')
   unique(elementIds, page.src + ' HTML id')
   const triggers = flow.triggers.map((t) => t.element)

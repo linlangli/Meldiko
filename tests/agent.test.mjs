@@ -129,6 +129,21 @@ test('CLI and stdio MCP can exchange projects, update HTML and flows, and delive
     cli(['validate', a]),
     (await call('project_validate', { directory: aa })).structuredContent,
   )
+  const system = cli(['inspect', a, '--system', '--query', '间距', '--limit', '2'])
+  assert.equal(system.next, 2)
+  assert.deepEqual(
+    system,
+    (await call('project_inspect', { directory: aa, system: true, query: '间距', limit: 2 }))
+      .structuredContent,
+  )
+  const audit = cli(['validate', a, '--page', 'route', '--visual', '--width', '320'])
+  assert.equal(audit.audit.checked, 1)
+  assert.equal(audit.audit.viewport.width, 320)
+  assert.deepEqual(
+    audit,
+    (await call('project_validate', { directory: aa, visual: true, page: 'route', width: 320 }))
+      .structuredContent,
+  )
 
   // Render from current source without needing a prior dist. Neither the gallery nor a device shell is captured.
   const shot = await call('screenshot_capture', {
@@ -146,6 +161,7 @@ test('CLI and stdio MCP can exchange projects, update HTML and flows, and delive
   assert.deepEqual(size(readFileSync(single.output)), [414, 760])
   const link = (await call('preview_open', { directory: a, page: 'home' })).structuredContent
   assert.deepEqual(link.thumbnails, { rendered: 2, reused: 0 })
+  assert.equal(link.audit.checked, 2)
   assert.deepEqual(cli(['preview', a]).thumbnails, { rendered: 0, reused: 2 })
   const rebuilt = await call('project_export', { directory: a, refresh: true })
   assert.deepEqual(rebuilt.structuredContent.thumbnails, { rendered: 2, reused: 0 })

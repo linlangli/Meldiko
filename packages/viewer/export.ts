@@ -12,7 +12,15 @@ import {
 import { dirname, join, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, type Browser } from 'playwright'
-import { injectHead, type Bundle, type Page, type ElementRef } from '@meldiko/core'
+import {
+  designSystem,
+  injectHead,
+  type Bundle,
+  type Page,
+  type ElementRef,
+  type Finding,
+} from '@meldiko/core'
+import { inspectLayout, locateFindings, comparePixels, auditSummary, validHit, type Hit } from './audit.ts'
 
 const staticDir = fileURLToPath(new URL('./static/', import.meta.url))
 const vendor = dirname(fileURLToPath(import.meta.resolve('lottie-web/package.json')))
@@ -59,6 +67,9 @@ async function capture(
   viewport: { width: number; height: number },
   html: string,
   scale: number,
+  mode: 'screenshot' | 'audit' | 'thumbnail',
+  reference?: Buffer,
+  clip?: Finding['clip'],
 ) {
   const tab = await browser.newPage({
     viewport,
@@ -78,18 +89,29 @@ async function capture(
       frame.srcdoc = source
     }, html)
     const frame = tab.frameLocator('iframe')
-    await frame.locator('main[data-page]').waitFor({ state: 'attached' })
-    await frame.locator('body').evaluate(async () => {
+    await frame.locator('main[data-page],body[data-page]').first().waitFor({ state: 'attached' })
+    await frame.locator('body').evaluate(async (_, strict) => {
       if (document.readyState !== 'complete')
         await new Promise((resolve) => window.addEventListener('load', resolve, { once: true }))
       await document.fonts.ready
-      await Promise.all(
-        [...document.images].filter((img) => img.loading !== 'lazy').map((img) => img.decode()),
-      )
-    })
-    const png = await tab.screenshot({ type: 'png', animations: 'disabled', caret: 'hide' })
+      const images = [...document.images].filter((img) => img.loading !== 'lazy').map((img) => img.decode())
+      if (strict) await Promise.all(images)
+      else await Promise.allSettled(images)
+    }, mode === 'screenshot')
+    const png =
+      mode === 'audit' && !reference
+        ? undefined
+        : await tab.screenshot({ type: 'png', animations: 'disabled', caret: 'hide', clip })
+    const hits = mode === 'screenshot' ? [] : await frame.locator('body').evaluate(inspectLayout)
+    const diff =
+      reference && png
+        ? await tab.evaluate(comparePixels, {
+            before: reference.toString('base64'),
+            after: png.toString('base64'),
+          })
+        : undefined
     if (errors.length) throw new Error(errors.join('\n'))
-    return png
+    return { png, hits, diff }
   } finally {
     await tab.close()
   }
@@ -117,7 +139,10 @@ export async function screenshot(
   page: Page,
   viewport = bundle.data.project.viewport,
   scale = 1,
+  clip?: Finding['clip'],
 ) {
+  if (clip && (clip.x + clip.width > viewport.width || clip.y + clip.height > viewport.height))
+    throw new Error('局部截图范围超出画板视口')
   if (viewport.width * viewport.height * scale * scale > 8192 ** 2)
     throw new Error('截图像素总数超出限制，请减小尺寸或倍率')
   const player =
@@ -127,13 +152,81 @@ export async function screenshot(
   const html = page.kind === 'html' ? board(bundle, page.id, player) : imageBoard(bundle, page)
   const browser = await launchBrowser()
   try {
-    return await capture(browser, viewport, html, scale)
+    return (await capture(browser, viewport, html, scale, 'screenshot', undefined, clip)).png!
   } finally {
     await browser.close()
   }
 }
 
-type Thumbnails = Record<string, { key: string; digest: string }>
+export async function validateDesign(
+  bundle: Bundle,
+  options: {
+    page?: Page
+    visual?: boolean
+    width?: number
+    height?: number
+    reference?: Buffer
+    limit?: number
+    offset?: number
+  },
+) {
+  const pages = options.page ? [options.page] : bundle.data.project.pages
+  const system = designSystem(bundle, pages)
+  const { offset, limit, reference } = options
+  if (!options.visual) return { audit: auditSummary(undefined, system.issues, 0, 0, offset, limit) }
+  const viewport = {
+    width: options.width ?? bundle.data.project.viewport.width,
+    height: options.height ?? bundle.data.project.viewport.height,
+  }
+  if (reference) {
+    if (options.page?.kind !== 'html') throw new Error('对比原稿需要指定一张 HTML 画板')
+    if (
+      reference.length < 24 ||
+      !reference.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) ||
+      reference.readUInt32BE(16) !== viewport.width ||
+      reference.readUInt32BE(20) !== viewport.height
+    )
+      throw new Error('对照图需为同尺寸 PNG，当前视口 ' + viewport.width + ' × ' + viewport.height)
+  }
+  const visual: Finding[] = []
+  let browser: Browser | undefined, player: Buffer | undefined
+  let checked = 0,
+    comparison
+  try {
+    for (const page of pages) {
+      if (page.kind !== 'html') continue
+      const doc = bundle.data.documents[page.id]
+      if (doc.motionIds.length) player ??= readFileSync(join(vendor, 'build/player/lottie_light.min.js'))
+      browser ??= await launchBrowser()
+      const { hits, diff } = await capture(
+        browser,
+        viewport,
+        board(bundle, page.id, player),
+        1,
+        'audit',
+        reference,
+      )
+      visual.push(...locateFindings(page.id, doc.refs, hits))
+      if (diff) {
+        comparison = diff
+        if (diff.changed)
+          visual.push({ page: page.id, rule: 'difference', message: '与对照图差异 ' + diff.percent + '%' })
+      }
+      checked++
+    }
+  } finally {
+    await browser?.close()
+  }
+  return {
+    audit: {
+      ...auditSummary(visual, system.issues, checked, pages.length - checked, offset, limit),
+      viewport,
+      ...(comparison && { comparison }),
+    },
+  }
+}
+
+type Thumbnails = Record<string, { key: string; digest?: string; hits: Hit[] }>
 const digest = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex')
 // Never follow cache paths supplied by the previous export, or reuse executable HTML.
 function previousFile(root: string, folder: string, file: string) {
@@ -177,9 +270,17 @@ async function build(bundle: Bundle, out: string, previous?: string) {
   const cached = previous ? previousThumbnails(previous) : {}
   const thumbnails: Thumbnails = Object.create(null)
   const counts = { rendered: 0, reused: 0 }
+  const { issues: consistency, ...system } = designSystem(bundle)
+  const visual: Finding[] = []
   const scale = Math.min(1, 640 / project.viewport.width)
   // Bump the renderer version when capture settings or readiness rules change.
-  const settings = JSON.stringify(['png-v1', chromium.executablePath(), project.viewport, scale])
+  const settings = JSON.stringify([
+    'png-v2',
+    digest(inspectLayout.toString()),
+    chromium.executablePath(),
+    project.viewport,
+    scale,
+  ])
   let browser: Browser | undefined
   try {
     for (const page of project.pages) {
@@ -190,28 +291,41 @@ async function build(bundle: Bundle, out: string, previous?: string) {
       }
       const html = board(bundle, page.id, player)
       put(`boards/${page.id}.html`, html)
-      if (!page.cover) {
-        covers[page.id] = `previews/${page.id}.png`
-        const key = createHash('sha256').update(settings).update(html).digest('hex')
-        const entry = cached[page.id]
-        if (previous && entry?.key === key) {
-          const png = previousFile(previous, 'previews', page.id + '.png')
-          if (png && digest(png) === entry.digest) {
+      if (!page.cover) covers[page.id] = 'previews/' + page.id + '.png'
+      const key = createHash('sha256').update(settings).update(html).digest('hex')
+      const entry = cached[page.id]
+      if (previous && entry?.key === key && Array.isArray(entry.hits) && entry.hits.every(validHit)) {
+        const png = !page.cover && previousFile(previous, 'previews', page.id + '.png')
+        if (page.cover || (png && digest(png) === entry.digest)) {
+          if (png) {
             put(covers[page.id], png)
-            thumbnails[page.id] = { key, digest: entry.digest }
             counts.reused++
-            continue
           }
+          thumbnails[page.id] = { key, hits: entry.hits, ...(png && { digest: entry.digest }) }
+          // The source revision or component may change even when its expanded HTML is identical.
+          visual.push(...locateFindings(page.id, bundle.data.documents[page.id].refs, entry.hits))
+          continue
         }
-        browser ??= await launchBrowser()
-        try {
-          const png = await capture(browser, project.viewport, html, scale)
+      }
+      browser ??= await launchBrowser()
+      try {
+        const { png, hits } = await capture(
+          browser,
+          project.viewport,
+          html,
+          scale,
+          page.cover ? 'audit' : 'thumbnail',
+        )
+        const issues = locateFindings(page.id, bundle.data.documents[page.id].refs, hits)
+        visual.push(...issues)
+        thumbnails[page.id] = { key, hits }
+        if (png) {
           put(covers[page.id], png)
-          thumbnails[page.id] = { key, digest: digest(png) }
+          thumbnails[page.id].digest = digest(png)
           counts.rendered++
-        } catch (error) {
-          throw new Error(`${page.src} · 生成缩略图失败 ${error}`)
         }
+      } catch (error) {
+        throw new Error(page.src + ' · 画板渲染失败 ' + error)
       }
     }
   } finally {
@@ -231,7 +345,7 @@ async function build(bundle: Bundle, out: string, previous?: string) {
       )
       .replace('<title>Meldiko</title>', () => `<title>${title} · Meldiko</title>`),
   )
-  for (const file of ['styles.css', 'app.js', 'image.js'])
+  for (const file of ['styles.css', 'app.js', 'image.js', 'system.js', 'system.css'])
     put('viewer/' + file, readFileSync(join(staticDir, file)))
   // The sandbox only reports a board-local integer. Keep the actual selectors
   // outside the frame and share repeated component references across boards.
@@ -252,7 +366,15 @@ async function build(bundle: Bundle, out: string, previous?: string) {
     'viewer/data.js',
     `const design = ${asJson({ project, flows, motions, clips, covers, locations, refs })}\n`,
   )
-  return counts
+  const checked = Object.keys(thumbnails).length
+  const audit = auditSummary(visual, consistency, checked, project.pages.length - checked)
+  put(
+    'viewer/review.js',
+    'const reviewData = ' +
+      asJson({ system, audit: { ...audit, issues: [...visual, ...consistency] } }) +
+      '\n',
+  )
+  return { thumbnails: counts, audit }
 }
 
 // Build beside dist. Publish only a fully generated tree and preserve the last successful version.
@@ -272,7 +394,7 @@ export async function exportWithStats(bundle: Bundle, refresh = false) {
   const out = join(stage, 'next'),
     prev = join(stage, 'previous')
   try {
-    const thumbnails = await build(bundle, out, stat && !refresh ? target : undefined)
+    const stats = await build(bundle, out, stat && !refresh ? target : undefined)
     if (stat) renameSync(target, prev)
     try {
       renameSync(out, target)
@@ -281,7 +403,7 @@ export async function exportWithStats(bundle: Bundle, refresh = false) {
       throw error
     }
     if (stat) rmSync(prev, { recursive: true })
-    return { entry: join(target, 'index.html'), thumbnails }
+    return { entry: join(target, 'index.html'), ...stats }
   } finally {
     // Never remove a backup if the filesystem rejected the rollback.
     if (!existsSync(prev)) rmSync(stage, { recursive: true, force: true })

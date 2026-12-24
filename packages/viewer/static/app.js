@@ -325,12 +325,14 @@ function render(fresh = false) {
   frame = null
   if (picking) setPicking(false)
   if (locationDialog.open) locationDialog.close()
+  if ($('standards-dialog').open) $('standards-dialog').close()
   $('review').hidden = active?.kind !== 'html'
   board.replaceChildren()
   detail.hidden = !active
   document.body.classList.toggle('wide-detail', Boolean(active) && width > 710)
   gallery.hidden = Boolean(active)
   $('find').hidden = Boolean(active)
+  $('standards').hidden = Boolean(active)
   $('home').hidden = !active
   if (dialog.open) dialog.close()
   if (active) {
@@ -397,7 +399,7 @@ document.addEventListener('click', (e) => {
   visit(a.hash.slice(1))
 })
 addEventListener('keydown', (e) => {
-  if (dialog.open || locationDialog.open || e.isComposing) return
+  if (dialog.open || locationDialog.open || $('standards-dialog').open || e.isComposing) return
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault()
     find()

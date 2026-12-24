@@ -7,6 +7,22 @@ export const theme = `:root {
   --accent: #ec6b46;
   --gutter: clamp(24px, 7vw, 88px);
   --font: system-ui, "PingFang SC", sans-serif;
+  --text-small: 13px;
+  --text-body: 16px;
+  --text-title: 24px;
+  --text-display: clamp(36px, 12vmin, 104px);
+  --weight-strong: 600;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --radius-control: 8px;
+  --radius-panel: 16px;
+  --icon-size: 20px;
+  --shadow-overlay: 0 8px 32px rgb(23 59 53 / 12%);
+  --motion-fast: 160ms;
+  --ease-out: cubic-bezier(.2, 0, 0, 1);
 }
 `
 
@@ -31,9 +47,9 @@ export function starter(project: { name: string; tokens?: string }, page: Page) 
       body { margin: 0; background: var(--paper, #f5f3ec); color: var(--ink, #173b35); font-family: var(--font, system-ui); }
       main { display: flex; min-height: 100vh; flex-direction: column; }
       header, h1 { padding: var(--gutter, 24px); overflow-wrap: anywhere; }
-      header { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 600; }
+      header { display: flex; align-items: center; gap: var(--space-sm, 8px); font-size: var(--text-body, 16px); font-weight: var(--weight-strong, 600); }
       header::before { content: ""; width: 14px; height: 14px; border-radius: 50%; flex: none; background: var(--accent, #ec6b46); }
-      h1 { margin: auto 0 0; font-size: clamp(36px, 12vmin, 104px); letter-spacing: -.04em; line-height: 1.1; }
+      h1 { margin: auto 0 0; font-size: var(--text-display, clamp(36px, 12vmin, 104px)); letter-spacing: -.04em; line-height: 1.1; }
       svg { display: block; width: 100%; height: 48vh; }
     </style>
   </head>

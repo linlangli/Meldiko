@@ -1,0 +1,144 @@
+#standards {
+  margin-left: auto;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  padding: 8px 0;
+  font-size: 14px;
+}
+#standards:hover,
+#standards-close:hover {
+  color: var(--accent);
+}
+#find {
+  margin-left: 0;
+}
+#standards-dialog {
+  width: min(790px, 92vw);
+  max-height: 82dvh;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  --gutter: clamp(16px, 3vw, 30px);
+}
+#standards-dialog header {
+  position: sticky;
+  top: 0;
+  background: white;
+  padding: 20px var(--gutter) 14px;
+  border-bottom: 1px solid var(--line);
+  z-index: 1;
+}
+#standards-title {
+  font-size: 21px;
+}
+#standards-close {
+  margin-left: auto;
+  width: 32px;
+  height: 32px;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--muted);
+  background: var(--paper);
+  border-radius: 50%;
+}
+#standards-switch {
+  margin-top: 16px;
+  gap: 6px;
+}
+#standards-switch button {
+  padding: 7px 12px;
+  color: var(--muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+#standards-switch button[aria-pressed='true'] {
+  background: var(--soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+#standards-content {
+  padding: 12px var(--gutter) 30px;
+}
+#standards-content p {
+  padding-top: 10px;
+  font-size: 14px;
+  color: var(--muted);
+}
+#standards-content h3 {
+  font-size: 16px;
+  margin: 14px 0 5px;
+}
+#standards-content small {
+  display: block;
+  margin-top: 3px;
+}
+.spec-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
+  column-gap: 22px;
+}
+.spec-token,
+.spec-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+}
+.spec-token {
+  font-size: 14px;
+  user-select: text;
+}
+.spec-row {
+  justify-content: space-between;
+}
+.spec-group summary {
+  cursor: pointer;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+}
+.spec-group[open] summary {
+  color: var(--accent);
+}
+.spec-group .spec-row {
+  margin-left: 18px;
+  padding: 8px 0;
+}
+.spec-row > small {
+  color: var(--accent);
+  flex-shrink: 0;
+  max-width: 44%;
+  text-align: right;
+}
+.spec-sample {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  background: var(--paper);
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px #0000000c;
+  color: var(--accent);
+}
+.spec-sample i {
+  width: 26px;
+  height: 26px;
+  background: currentColor;
+}
+@media (max-width: 880px) {
+  #standards span {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  #standards-switch button {
+    padding: 7px 8px;
+  }
+  .spec-row > small {
+    max-width: 56%;
+  }
+}

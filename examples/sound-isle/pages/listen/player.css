@@ -48,7 +48,7 @@ input::-webkit-slider-thumb {
 .transport {
   justify-content: center;
   gap: 40px;
-  margin-top: 22px;
+  margin-top: var(--gutter);
 }
 .transport button {
   display: grid;

@@ -139,7 +139,8 @@ export function prepareHtml(root: string, from: string, page: string) {
   check(mains.length <= 1, entry, '存在多个 main，请先确定当前页面')
   let main = mains[0]
   if (!main) {
-    main = parseFragment('<main style="display:contents"></main>').childNodes[0] as DOM.Element
+    main = parseFragment('<main data-meldiko-wrapper style="display:contents"></main>')
+      .childNodes[0] as DOM.Element
     main.childNodes = body.childNodes
     for (const child of main.childNodes) child.parentNode = main
     main.parentNode = body

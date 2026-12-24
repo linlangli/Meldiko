@@ -348,6 +348,8 @@ test('distributed plugin works without its archive or checkout and opens the gen
   assert.doesNotMatch(output, /added \d+ packages/)
   rmSync(join(home, archive))
   assert.equal(read(join(home, '.agents/skills/meldiko/SKILL.md')), read(join(skill, 'SKILL.md')))
+  for (const [, file] of read(join(skill, 'SKILL.md')).matchAll(/\((references\/[\w-]+\.md)\)/g))
+    assert.equal(read(join(current, 'skills/meldiko', file)), read(join(skill, file)))
   assert.ok(existsSync(join(current, 'docs/HTML设计稿规范.md')))
   const config = parse(read(join(home, '.codex/config.toml'))).mcp_servers.meldiko
   assert.equal(config.args[0], join(current, 'packages/mcp/meldiko-mcp.mjs'))

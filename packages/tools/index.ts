@@ -17,6 +17,7 @@ import { promisify } from 'node:util'
 import { z } from 'zod'
 import {
   addPage,
+  designSystem,
   flow,
   id,
   initProject,
@@ -36,7 +37,7 @@ import {
   ProjectFiles,
   type Bundle,
 } from '@meldiko/core'
-import { exportWithStats, screenshot } from '@meldiko/viewer'
+import { exportWithStats, screenshot, validateDesign } from '@meldiko/viewer'
 
 // Without a client-supplied workspace, prefer the enclosing repository over nested packages.
 export function projectRoot(cwd = process.cwd()) {
@@ -112,6 +113,7 @@ const shared = project.extend({
   theme: z.record(z.string().nullable()).optional(),
 })
 const inspect = project.extend({
+  system: z.boolean().optional().describe('按页列出设计变量和共享组件，支持 query、limit、offset'),
   page: page.optional(),
   query: name.optional().describe('按画板 ID 或名称筛选简表'),
   compact: z.boolean().optional(),
@@ -124,6 +126,15 @@ const inspect = project.extend({
   component: id.optional(),
   theme: z.boolean().optional(),
 })
+const validate = project.extend({
+  visual: z.boolean().optional().describe('对可信 HTML 画板执行离线视觉检查，默认仅检查结构与样式'),
+  page: page.optional(),
+  width: size,
+  height: size,
+  reference: name.optional().describe('同尺寸 PNG 的项目内相对路径，需 visual 和 page'),
+  limit: z.number().int().positive().max(100).optional(),
+  offset: z.number().int().nonnegative().optional(),
+})
 const deliver = project.extend({
   refresh: z.boolean().optional().describe('强制重拍所有自动缩略图'),
 })
@@ -134,6 +145,16 @@ const preview = deliver.extend({
 })
 const shot = project.extend({
   page,
+  clip: z
+    .object({
+      x: z.number().int().nonnegative(),
+      y: z.number().int().nonnegative(),
+      width: z.number().int().positive(),
+      height: z.number().int().positive(),
+    })
+    .strict()
+    .optional()
+    .describe('局部截图，可直接传 audit 提示的 clip（CSS 像素）'),
   width: size,
   height: size,
   scale: z.number().int().min(1).max(3).default(1).describe('PNG 像素倍率'),
@@ -178,7 +199,10 @@ function inspectProject(args: z.output<typeof inspect>) {
   const search = Boolean(text || role || target)
   const paged = limit !== undefined || args.offset !== undefined
   if ([page, component, theme].filter(Boolean).length > 1) throw new Error('page、component、theme 互斥')
-  if (query && (page || component || theme || selector || search)) throw new Error('query 仅用于画板列表')
+  if (args.system && (page || component || theme || selector || search))
+    throw new Error('system 仅支持 query、compact 和分页')
+  if (query && (page || component || theme || selector || search))
+    throw new Error('query 仅用于画板或规范列表')
   if (search && (component || theme || selector)) throw new Error('元素搜索可用 page 限定范围')
   if (selector && !page && !component) throw new Error('selector 需要 page 或 component')
   if (page && !search && paged) throw new Error('单页读取无需分页')
@@ -192,6 +216,19 @@ function inspectProject(args: z.output<typeof inspect>) {
       ...(offset + size < items.length ? { next: offset + size } : {}),
     },
   })
+  if (args.system) {
+    const { tokens, components, theme: source } = designSystem(readProject(files))
+    const term = query?.toLowerCase()
+    const entries = [...tokens, ...components].filter(
+      (item) =>
+        !term ||
+        ('name' in item ? [item.name, item.group, item.value] : [item.id, '组件']).some((v) =>
+          v.toLowerCase().includes(term),
+        ),
+    )
+    const { items, meta } = paginate(entries, limit ?? 12)
+    return { ok: true, theme: source, tokens: tokens.length, components: components.length, ...meta, items }
+  }
   if (search)
     return { ok: true, ...searchElements(files, project, pages, { text, role, target }, offset, limit ?? 5) }
   if (component || theme) {
@@ -251,9 +288,9 @@ async function openPreview({ directory, page, section, open, refresh }: z.output
   if (section && !match) throw new Error('分类或分组不存在 ' + section)
   const anchor = page ? 'page-' + findPage(bundle.data.project, page).id : (section ?? 'all')
   ignorePreview(bundle.root)
-  const { entry, thumbnails } = await exportWithStats(bundle, refresh)
+  const { entry, thumbnails, audit } = await exportWithStats(bundle, refresh)
   const url = pathToFileURL(entry).href + '#' + anchor
-  const result = { ...summary(bundle), entry, url, thumbnails }
+  const result = { ...summary(bundle), entry, url, thumbnails, audit }
   if (!open) return result
   try {
     const launch = promisify(execFile)
@@ -271,17 +308,17 @@ async function openPreview({ directory, page, section, open, refresh }: z.output
   }
 }
 
-async function capture({ directory, page, width, height, scale, output }: z.output<typeof shot>) {
+async function capture({ directory, page, width, height, scale, output, clip }: z.output<typeof shot>) {
   const bundle = loadProject(directory)
   const board = findPage(bundle.data.project, page)
-  const file = output ?? 'screenshots/' + board.id + '.png'
+  const file = output ?? 'screenshots/' + board.id + (clip ? '.clip.png' : '.png')
   const target = outputPath(bundle.root, file)
   if (!/\.png$/i.test(file)) throw new Error('截图路径需要以 .png 结尾')
   if (bundle.sources.has(file) || (output && existsSync(target)))
     throw new Error('截图文件已存在或被项目引用，未覆盖 ' + file)
   const design = bundle.data.project.viewport
   const viewport = { width: width ?? design.width, height: height ?? design.height }
-  const png = await screenshot(bundle, board, viewport, scale)
+  const png = await screenshot(bundle, board, viewport, scale, clip)
   outputPath(bundle.root, file)
   const parent = dirname(target)
   mkdirSync(parent, { recursive: true })
@@ -299,8 +336,8 @@ async function capture({ directory, page, width, height, scale, output }: z.outp
     ...summary(bundle),
     page: board.id,
     output: target,
-    width: viewport.width * scale,
-    height: viewport.height * scale,
+    width: (clip ?? viewport).width * scale,
+    height: (clip ?? viewport).height * scale,
     scale,
   }
 }
@@ -406,8 +443,23 @@ export const operations = {
     shared,
     (args) => updateShared(args.directory, args),
   ),
-  project_validate: tool('validate', '检查项目清单、资源、组件、画板和交互引用。', project, ({ directory }) =>
-    summary(loadProject(directory)),
+  project_validate: tool(
+    'validate',
+    '检查结构和设计一致性。visual 可选离线视觉验收与单页对照。',
+    validate,
+    async ({ directory, page, reference, ...options }) => {
+      if (!options.visual && (reference || options.width || options.height))
+        throw new Error('对照图和视口参数需要 visual')
+      if (reference && (!page || !/\.png$/i.test(reference)))
+        throw new Error('reference 需要指定画板和项目内的 PNG 文件')
+      const bundle = loadProject(directory)
+      const result = await validateDesign(bundle, {
+        ...options,
+        page: page ? findPage(bundle.data.project, page) : undefined,
+        reference: reference ? new ProjectFiles(directory).read(reference) : undefined,
+      })
+      return { ...summary(bundle), ...result }
+    },
   ),
   preview_open: tool(
     'preview',

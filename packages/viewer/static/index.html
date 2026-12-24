@@ -10,6 +10,7 @@
     />
     <title>Meldiko</title>
     <link rel="stylesheet" href="viewer/styles.css" />
+    <link rel="stylesheet" href="viewer/system.css" />
   </head>
   <body>
     <header id="bar">
@@ -20,6 +21,21 @@
         </a>
         <a id="project" href="#all"></a>
         <nav id="categories" aria-label="项目导航"></nav>
+        <button id="standards" aria-label="设计规范与检查" title="设计规范与检查" aria-haspopup="dialog">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            aria-hidden="true"
+          >
+            <rect x="3" y="3" width="7" height="18" rx="2" />
+            <path d="m10 7 4-4 5 5-9 9m5-5h6v9H8M6.5 17v.5" />
+          </svg>
+          <span>设计规范</span>
+        </button>
         <button id="find" aria-label="搜索画板或动效">
           <svg
             viewBox="0 0 24 24"
@@ -101,6 +117,16 @@
         <small id="shortcuts">方向键翻页，Esc 返回总览</small>
       </aside>
     </main>
+    <dialog id="standards-dialog" aria-labelledby="standards-title">
+      <header>
+        <div class="tools">
+          <h2 id="standards-title">设计规范</h2>
+          <button id="standards-close" aria-label="关闭设计规范" autofocus>×</button>
+        </div>
+        <div id="standards-switch" class="tools" role="group" aria-label="查看分类"></div>
+      </header>
+      <div id="standards-content"></div>
+    </dialog>
     <dialog id="location" aria-labelledby="location-title">
       <h2 id="location-title">复制修改位置</h2>
       <p id="selection"></p>
@@ -132,5 +158,7 @@
     <!-- motion -->
     <script src="viewer/image.js"></script>
     <script src="viewer/app.js"></script>
+    <script src="viewer/review.js"></script>
+    <script src="viewer/system.js"></script>
   </body>
 </html>

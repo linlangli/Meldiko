@@ -8,13 +8,14 @@ const help = `Meldiko · HTML 设计稿
   meldiko import [目录] --id 画板ID --from 页面.html [--root 站点根目录] [--name 页面名称] [--width 宽 --height 高]
   meldiko init [目录] [--id 项目ID] [--name 名称] [--width 390 --height 844] [--page home --page-name 首页]
   meldiko inspect [目录] [--compact] [--query 名称] [--page ID | --component ID | --theme] [--selector 选择器]
+  meldiko inspect [目录] --system [--query 变量或组件] [--limit 数量] [--offset 偏移]
   meldiko inspect [目录] [--page ID] [--text 文案] [--role 角色] [--target 目标画板] [--limit 数量] [--offset 偏移]
   meldiko shared [目录] --component ID --create 片段.html | --component ID --patches JSON [--revision 版本] | --theme JSON
   meldiko page add [目录] --id 画板ID [--name 名称] [--html 页面.html | --clone 源ID] [--flow 交互.json]
   meldiko page update [目录] --id 画板ID [--name 名称] [--note 说明] [--html 页面.html | --patches JSON [--revision 版本]] [--flow 交互.json]
-  meldiko validate [目录]
+  meldiko validate [目录] [--page ID] [--visual [--width 宽 --height 高] [--reference 对照图.png]] [--limit 数量] [--offset 偏移]
   meldiko preview [目录] [--page 画板ID | --section 分类或分组ID] [--open] [--refresh]
-  meldiko screenshot [目录] --page 画板ID [--output 相对路径.png] [--width 宽 --height 高] [--scale 1|2|3]
+  meldiko screenshot [目录] --page 画板ID [--output 相对路径.png] [--width 宽 --height 高] [--scale 1|2|3] [--clip JSON]
   meldiko export [目录] [--refresh]
 
 所有命令均支持 --json，目录默认为项目根目录下的 meldiko/。
@@ -53,6 +54,8 @@ const strings = [
   'clone',
   'create',
   'output',
+  'reference',
+  'clip',
 ]
 function parse() {
   const { values, positionals } = parseArgs({
@@ -60,6 +63,8 @@ function parse() {
     options: {
       ...Object.fromEntries(strings.map((key) => [key, { type: 'string' }])),
       compact: { type: 'boolean' },
+      visual: { type: 'boolean' },
+      system: { type: 'boolean' },
       refresh: { type: 'boolean' },
       theme: { type: process.argv[2] === 'shared' ? 'string' : 'boolean' },
       json: { type: 'boolean' },
@@ -78,7 +83,10 @@ function parse() {
     const key = flag.replace(/-([a-z])/g, (_, c) => c.toUpperCase())
     if (!Object.hasOwn(op.schema.shape, key)) throw new Error(`${command} 不支持 --${flag}`)
     if (['width', 'height', 'scale', 'limit', 'offset'].includes(key)) input[key] = Number(value)
-    else if (typeof value === 'string' && ['html', 'create', 'flow', 'patches', 'theme'].includes(key)) {
+    else if (
+      typeof value === 'string' &&
+      ['html', 'create', 'flow', 'patches', 'theme', 'clip'].includes(key)
+    ) {
       const markup = key === 'html' || key === 'create'
       const inline = value.trimStart().startsWith(markup ? '<' : key === 'patches' ? '[' : '{')
       const text = inline ? value : readFileSync(value === '-' ? 0 : value, 'utf8')
@@ -104,6 +112,23 @@ function report(result) {
   }
   if (result.thumbnails)
     console.log(`缩略图 · 生成 ${result.thumbnails.rendered} 张，复用 ${result.thumbnails.reused} 张`)
+  if (result.audit) {
+    const { checked, skipped, visual, consistency, issues, next, comparison } = result.audit
+    if (checked !== undefined)
+      console.log(`视觉检查 · ${checked} 张 HTML，跳过 ${skipped} 张图片，${visual} 条提示`)
+    if (comparison) console.log('原稿差异 · ' + comparison.percent + '%', comparison.bounds ?? '')
+    console.log('设计一致性 · ' + consistency + ' 条建议')
+    for (const item of issues) {
+      const where = [
+        item.page,
+        item.component,
+        item.selector,
+        item.file && item.file + ':' + item.line,
+      ].filter(Boolean)
+      console.log('  ' + where.join(' · ') + '  ' + item.message)
+    }
+    if (next) console.log('  更多提示请查看预览中的「设计规范」或使用 validate 分页检查')
+  }
   const path = result.url ?? result.entry ?? result.output ?? result.directory
   if (path) console.log(path)
 }
