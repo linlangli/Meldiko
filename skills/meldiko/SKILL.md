@@ -28,9 +28,9 @@ description: 用 Meldiko 从已有页面补建设计稿，或按需求创建、�
 
 ## 从零设计与改版
 
-新设计或明显改版时读[视觉设计](references/visual-design.md)，按目标选读[移动端](references/mobile-design.md)、[桌面应用](references/desktop-design.md)或[网站](references/web-design.md)。复用组件变体、同页状态或跨页流程时读[交互状态](references/interaction-design.md)。局部修改沿用现有风格。
+新设计或明显改版时先读[设计规划](references/direction.md)，用 `project_inspect` 的 `guide` 检索产品与任务。按需读[视觉设计](references/visual-design.md)，按目标选读[移动端](references/mobile-design.md)、[桌面应用](references/desktop-design.md)或[网站](references/web-design.md)。复用组件变体、同页状态或跨页流程时读[交互状态](references/interaction-design.md)。局部修改沿用现有风格。用户要多版对比或记住偏好时读[方案比较](references/alternatives.md)。
 
-已有设计用 `project_inspect` 传 `system:true`，按需加 `query` 搜变量名、类别或组件。先用真实长度的脱敏内容完成一两张代表画板，检查构图、文字层级和主要操作，再提取主题和组件扩展其他页面。起始页仅为示例，按产品调整。
+项目有稳定约定时按[项目记忆](references/memory.md)继承和记录，优先复用已确认的决定。中文混排、配色或构图需要深入调整时读[排版与布局](references/craft.md)。已有设计用 `project_inspect` 传 `system:true`，按需加 `query` 搜变量名、类别或组件。先用真实长度的脱敏内容完成一两张代表画板，检查构图、文字层级和主要操作，再提取主题和组件扩展其他页面。起始页仅为示例，按产品调整。
 
 - `project_init` 用稳定英文短 ID、目标 width/height（默认 390×844）和首屏 html。用返回目录定位源码。每页完整 UTF-8 HTML，唯一 `<main data-page="画板ID">`，资源用本地路径。用 `shared_update` 的 component 和 create 新建片段，多页用 `<template data-component="组件ID"></template>` 引用。用 data-* 传组件参数，复用 tokens/theme.css。
 - 先建目标页再添加入口。每个 data-action 对应一个触发器，如 `flow:{"triggers":[{"element":"open","action":"go","target":"detail"}]}`。back 的 target 是直接打开时的回退页。triggers 和 related 数组整体替换。表单传值等细节按需查[规范](../../docs/HTML设计稿规范.md)。
@@ -39,6 +39,6 @@ description: 用 Meldiko 从已有页面补建设计稿，或按需求创建、�
 
 写入已校验结构。只渲染可信项目。调用 `preview_open` 指定首屏 page，已自动检查视觉与规范，复用缓存。需要重拍动态内容用 refresh:true，要求打开时用 open:true。仅打包用 `project_export`，交付整个 dist。
 
-先看返回的 `audit`，复核本次改动的提示，修复后更新预览。需定位问题、比较原稿或检查窄屏时读[验收方法](references/design-review.md)。按需用 `screenshot_capture` 看代表页和异常，避免重复全量检查。流程用 project_validate 加 journeys:true，实际试走关键路径。预览、视觉检查和截图可指定 page、state、width、height。交付可点击的 url、entry 绝对路径、试用建议和未验证项。
+先看返回的 `audit`，复核本次改动的提示，修复后更新预览。需定位问题、比较原稿或检查窄屏时读[验收方法](references/design-review.md)。按需用 `screenshot_capture` 看代表页和异常，避免重复全量检查。流程用 project_validate 加 journeys:true，实际试走关键路径。新设计、改版或要求评审时按[审稿与打磨](references/critique.md)检查代表页，优先修正影响任务的具体问题。预览、视觉检查和截图可指定 page、state、width、height。交付可点击的 url、entry 绝对路径、试用建议和未验证项。
 
-工作区错误或缺少某项 MCP 工具时，从本文件真实路径向上三级定位插件根目录，运行 `node "<根目录>/packages/cli/meldiko.mjs" --help`，命令加 `--json`，使用设计目录绝对路径。
+跨模型或版本评测才读[评测流程](references/benchmark.md)。工作区错误或缺少某项 MCP 工具时，从本文件真实路径向上三级定位插件根目录，运行 `node "<根目录>/packages/cli/meldiko.mjs" --help`，命令加 `--json`，使用设计目录绝对路径。

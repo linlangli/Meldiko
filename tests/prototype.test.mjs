@@ -268,3 +268,45 @@ test('offline prototype keeps a single live board, mirrors state, resizes and re
   assert.equal(await frame.locator('select').inputValue(), '2 人')
   assert.deepEqual(errors, [])
 })
+
+test('two design variants open side by side, follow size and keep inputs isolated', async (t) => {
+  const { call } = fixture(t)
+  await assert.rejects(call('preview_open', { page: 'booking', compare: 'booking' }), /compare/)
+  await assert.rejects(call('preview_open', { compare: 'pass' }), /HTML/)
+  await call('page_add', { id: 'alt', name: '另一种方案', clone: 'booking' })
+  const { url } = await call('preview_open', {
+    page: 'booking',
+    compare: 'alt',
+    width: 360,
+    height: 640,
+    state: 'offline',
+  })
+  const browser = await launchBrowser()
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  page.setDefaultTimeout(4500)
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto(url)
+  const main = page.frameLocator('#board iframe')
+  const second = page.frameLocator('#comparison iframe')
+  await second.locator('main[data-page=alt] .warning').waitFor()
+  assert.equal(await page.inputValue('#compare-page'), 'alt')
+  assert.equal(await page.inputValue('#compare-size'), 'same')
+  const width = () => second.locator('html').evaluate(() => innerWidth)
+  assert.equal(await width(), 360)
+  await page.selectOption('#states', 'ready')
+  await main.locator('select').selectOption('4 人')
+  await page.selectOption('#device', '2')
+  assert.equal(await width(), 1440)
+  assert.notEqual(await second.locator('select').inputValue(), '4 人')
+  assert.match(page.url(), /compare=alt/)
+  await page.selectOption('#compare-page', 'compact')
+  await second.locator('main[data-page=compact]').waitFor()
+  await page.reload()
+  await second.locator('main[data-page=compact]').waitFor()
+  await page.click('#compare')
+  assert.doesNotMatch(page.url(), /compare=/)
+  assert.equal(await page.locator('#comparison').count(), 0)
+  assert.deepEqual(errors, [])
+})

@@ -1,3 +1,5 @@
+import { polishPage } from './polish.ts'
+import { designGuide, modeKeys } from './guide.ts'
 import { execFile } from 'node:child_process'
 import {
   appendFileSync,
@@ -17,6 +19,9 @@ import { promisify } from 'node:util'
 import { z } from 'zod'
 import {
   addPage,
+  readMemory,
+  writeMemory,
+  memoryEdit,
   checkJourneys,
   viewport,
   designSystem,
@@ -110,8 +115,18 @@ const revision = z
   .regex(/^[0-9a-f]{12}$/)
   .optional()
   .describe('补丁基于的源码版本，过期则拒绝')
-const update = project.extend({ ...pageInput, patches: edits, revision })
+const update = project.extend({
+  ...pageInput,
+  patches: edits,
+  revision,
+  polish: z
+    .object({ width: size, height: size, state: id.optional(), primary: id.optional() })
+    .strict()
+    .optional()
+    .describe('离线试渲染局部补丁，评审提示减少且无新增才应用'),
+})
 const shared = project.extend({
+  memory: memoryEdit.optional().describe('更新项目记忆，已有文件需 revision'),
   component: id.optional(),
   create: z.string().trim().min(1).optional(),
   patches: edits,
@@ -119,6 +134,11 @@ const shared = project.extend({
   theme: z.record(z.string().nullable()).optional(),
 })
 const inspect = project.extend({
+  memory: z.boolean().optional().describe('读取产品、设计记忆与 revision'),
+  directions: z.number().int().min(2).max(3).optional().describe('配合 guide 给出 2–3 种构图方案'),
+  examples: z.boolean().optional(),
+  guide: name.max(400).optional().describe('建稿前本地检索，传产品、任务和约束关键词'),
+  mode: z.enum(modeKeys).optional(),
   system: z.boolean().optional().describe('按页列出设计变量和共享组件，支持 query、limit、offset'),
   page: page.optional(),
   query: name.optional().describe('按画板 ID 或名称筛选简表'),
@@ -134,6 +154,8 @@ const inspect = project.extend({
 })
 const viewOptions = { state: id.optional().describe('指定 HTML 画板状态'), width: size, height: size }
 const validate = project.extend({
+  review: z.boolean().optional().describe('评审指定 HTML 画板的首屏与操作，包含视觉检查'),
+  primary: id.optional().describe('首屏应可见的 data-action，配合 review'),
   journeys: z.boolean().optional().describe('从 page 或首张画板检查流程入口和出口'),
   state: viewOptions.state,
   visual: z.boolean().optional().describe('对可信 HTML 画板执行离线视觉检查，默认仅检查结构与样式'),
@@ -148,6 +170,7 @@ const deliver = project.extend({
   refresh: z.boolean().optional().describe('强制重拍所有自动缩略图'),
 })
 const preview = deliver.extend({
+  compare: page.optional().describe('与 page 同尺寸对照的另一张 HTML 画板 ID'),
   ...viewOptions,
   page: page.optional(),
   section: id.optional().describe('分类或分组 ID，与 page 互斥'),
@@ -207,6 +230,26 @@ function inspectProject(args: z.output<typeof inspect>) {
     limit,
     offset = 0,
   } = args
+  if (args.memory) {
+    if (Object.keys(args).some((k) => !['directory', 'memory', 'compact'].includes(k)))
+      throw new Error('memory 仅支持 compact')
+    return { ok: true, memory: readMemory(directory, compact) }
+  }
+  if (args.guide) {
+    if (
+      Object.keys(args).some(
+        (k) => !['directory', 'guide', 'mode', 'limit', 'examples', 'directions'].includes(k),
+      )
+    )
+      throw new Error('guide 仅支持 mode、limit、examples 和 directions')
+    const memory = existsSync(join(directory, 'project.json')) ? readMemory(directory, true) : undefined
+    return {
+      ...designGuide(args.guide, args.mode, limit, args.examples, args.directions, memory?.preferences),
+      ...(memory && (memory.product || memory.design || memory.preferences) && { memory }),
+    }
+  }
+  if (args.mode || args.examples || args.directions)
+    throw new Error('mode、examples 和 directions 需要 guide')
   const search = Boolean(text || role || target)
   const paged = limit !== undefined || args.offset !== undefined
   if ([page, component, theme].filter(Boolean).length > 1) throw new Error('page、component、theme 互斥')
@@ -296,6 +339,7 @@ async function openPreview({
   directory,
   page,
   section,
+  compare,
   open,
   refresh,
   state,
@@ -310,11 +354,16 @@ async function openPreview({
   if (section && !match) throw new Error('分类或分组不存在 ' + section)
   const selected = page ? findPage(bundle.data.project, page) : undefined
   let anchor = selected ? 'page-' + selected.id : (section ?? 'all')
-  if (state || width || height) {
+  if (state || width || height || compare) {
     if (selected?.kind !== 'html') throw new Error('切换状态或尺寸需要 HTML 画板')
     if (state && !bundle.data.flows[selected.id].states?.some((s) => s.id === state))
       throw new Error('未定义画板状态 ' + state)
     const query = new URLSearchParams()
+    if (compare) {
+      const other = findPage(bundle.data.project, compare)
+      if (other.kind !== 'html' || other.id === selected.id) throw new Error('compare 请选择另一张 HTML 画板')
+      query.set('compare', other.id)
+    }
     if (state) query.set('state', state)
     if (width) query.set('width', String(width))
     if (height) query.set('height', String(height))
@@ -476,21 +525,43 @@ export const operations = {
     '局部修改优先 patches，勿重发整页 html。可同时更新 flow。',
     update,
     (args) => {
+      if (args.polish) {
+        if (
+          !args.patches ||
+          args.html ||
+          args.flow ||
+          args.name ||
+          args.note !== undefined ||
+          args.viewport !== undefined ||
+          args.layoutGroup !== undefined
+        )
+          throw new Error('polish 只配合局部 patches 使用')
+        return polishPage(args.directory, args.id, args.patches, args.polish, args.revision)
+      }
       const bundle = updatePage(args.directory, args)
       return args.patches ? { ok: true, page: args.id } : { ...summary(bundle), page: args.id }
     },
   ),
   shared_update: tool(
     'shared',
-    '组件用 component + create 片段或 patches；主题用 theme 传 :root 变量字典。返回受影响画板。',
+    '用 component 新建或修改片段，用 theme 更新变量，用 memory 记录已确认的项目约定。',
     shared,
-    (args) => updateShared(args.directory, args),
+    (args) => {
+      if (args.memory) {
+        if (args.component || args.create || args.theme || args.patches)
+          throw new Error('memory 不能与组件或主题混用')
+        return writeMemory(args.directory, args.memory, args.revision)
+      }
+      return updateShared(args.directory, args)
+    },
   ),
   project_validate: tool(
     'validate',
-    '检查结构和设计一致性。visual 可选离线视觉验收与单页对照。',
+    '检查结构与一致性。visual 检查视觉布局，review 评审指定画板。',
     validate,
     async ({ directory, page, reference, journeys, ...options }) => {
+      if (options.primary && !options.review) throw new Error('primary 需要 review')
+      if (options.review) options.visual = true
       if (options.state && (!page || !options.visual)) throw new Error('状态检查需要 page 和 visual')
       if (!options.visual && (reference || options.width || options.height))
         throw new Error('对照图和视口参数需要 visual')
@@ -516,12 +587,7 @@ export const operations = {
       }
     },
   ),
-  preview_open: tool(
-    'preview',
-    '重新导出可信项目，返回总览、分类、分组或指定画板的本地预览 URL。',
-    preview,
-    openPreview,
-  ),
+  preview_open: tool('preview', '导出本地预览，支持总览、分组、单页或双画板对照。', preview, openPreview),
   screenshot_capture: tool(
     'screenshot',
     '离线渲染指定画板并保存 PNG。省略宽高时使用设计视口。',

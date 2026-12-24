@@ -88,6 +88,28 @@ MCP 由客户端按需以标准输入输出（stdio）启动，不监听网络�
 - 项目写入先校验候选版本，失败时保留已有设计。CLI 失败退出码为 1，操作错误通过 `ok: false` 与 `error` 说明。MCP 操作失败会标记 `isError`。项目文件与截图的写入范围限定在设计项目内。
 - 共享组件、样式、素材与脚本可用 Agent 的工作区文件工具修改。MCP 提供面向画板的操作，未开放任意文件读写。
 
+## 按任务设计与检查
+
+新功能沿用原来的 9 个 MCP 工具。下列命令在源码仓库执行。插件安装后，可从 Skill 真实路径向上三级找到插件根目录，以绝对路径调用 `packages/cli/meldiko.mjs`。
+
+```sh
+node packages/cli/meldiko.mjs inspect --guide '预约 断网 短屏' --examples --directions 2 --json
+node packages/cli/meldiko.mjs inspect examples/ridge-line --memory --compact --json
+node packages/cli/meldiko.mjs validate examples/ridge-line --page booking --state offline --width 360 --height 640 --review --json
+node packages/cli/meldiko.mjs preview examples/ridge-line --page pass --compare compact --width 390 --height 844
+node packages/cli/meldiko.mjs evaluate --json
+```
+
+| 用途 | MCP 参数和结果 |
+| --- | --- |
+| 规划 | `project_inspect` 的 `guide` 支持中英文关键词，初始化前可用。按需指定 `mode` 为 operate、read、experience 或 persuade。默认最多 3 条规则，limit 上限为 5 条。加 `examples:true` 查看正反例，加 `directions:2` 或 3 查看构图方案。 |
+| 记忆 | `project_inspect` 用 `memory:true` 读版本。用 `shared_update` 传 `memory` 对象，可分别指定 product、design 或 preferences。已有文档时在外层传 `revision`。参见[项目记忆](../skills/meldiko/references/memory.md)与[偏好](../skills/meldiko/references/alternatives.md)。 |
+| 评审 | `project_validate` 指定 HTML 画板并传 `review:true`，含视觉检查。可选 `primary` 指定首屏关键动作。省略时用该状态的 retry 或可见的 data-meldiko-primary。检查结果位于 `audit.metrics` 与 `audit.issues`，普通检查仍允许长页滚动。 |
+| 局部打磨 | `page_update` 在 patches 同级加 `polish:{"state":"offline","width":360,"height":640}`，可加 primary。以相同条件试渲染修改前后，提示减少且未发现新增问题或控件减少才写入。看 `applied` 判断是否应用。仍需验证相邻状态与任务。 |
+| 多版预览 | `preview_open` 同时传 page 和 compare 两个不同 HTML 画板 ID。默认同尺寸，右侧只读。预览也可选择对照画板或对照同一画板的不同设备。 |
+
+跨目录[评测](../skills/meldiko/references/benchmark.md)只在本地 CLI 执行。用 `evaluate runs.json --report review.html --json` 检查已有设计稿。不会启动外部模型。样式建议、可测问题、人工偏好和消耗分开统计。
+
 ## 从已有 HTML 导入
 
 在业务项目根目录运行插件自带的 CLI。读取站点源文件的 `import` 仅在本地 CLI 提供，MCP 仍只访问设计目录。假设站点根目录为 `web/`，可按下面的命令补建两页。

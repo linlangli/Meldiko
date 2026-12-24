@@ -231,7 +231,12 @@ function sendFrame(restore = false, mirrorOnly = false) {
   }
   if (!mirrorOnly)
     frame.contentWindow?.postMessage({ ...message, picking, state: restore ? current.frame : null }, '*')
-  preview.mirror?.postMessage({ ...message, state: current.frame }, '*')
+  // Another design shares the viewport and matching named state only.
+  if (preview.compared) {
+    const list = flows[preview.compared].states ?? []
+    const view = list.find((s) => s.id === preview.view) ?? list[0]
+    preview.mirror.postMessage({ meldiko: 'init', hints: hints.checked, view: view?.id, params: {} }, '*')
+  } else preview.mirror?.postMessage({ ...message, state: current.frame }, '*')
 }
 function setPicking(enabled) {
   picking = enabled

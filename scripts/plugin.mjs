@@ -36,6 +36,7 @@ export function payload() {
       'packages/viewer/static/*.{html,js,css}',
       'skills/meldiko/SKILL.md',
       'skills/meldiko/references/*.md',
+      'skills/meldiko/knowledge/*.json',
       'skills/meldiko/agents/openai.yaml',
       'skills/meldiko/assets/meldiko.{svg,png}',
       'scripts/setup-runtime.mjs',

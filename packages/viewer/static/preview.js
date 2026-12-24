@@ -4,6 +4,7 @@ function setupPreview() {
     device = $('device'),
     custom = $('custom-size')
   const comparison = $('compare-size'),
+    other = $('compare-page'),
     layouts = $('layouts'),
     states = $('states')
   const presets = [
@@ -68,31 +69,39 @@ function setupPreview() {
     secondary = undefined
   }
   function compareSize() {
-    const [, w, h] = presets[comparison.value]
+    const [, w, h] = comparison.value === 'same' ? [null, width, height] : presets[comparison.value]
     secondary.style.width = w + 'px'
     secondary.style.height = h + 'px'
     secondary.style.borderRadius = corners(w, h)
     layout()
   }
   comparison.onchange = compareSize
-  $('compare').onclick = () => {
-    if (secondary) {
-      closeCompare()
-      layout()
-      return
-    }
+  function compareWith(page) {
+    closeCompare()
     natural = false
     secondary = el('div')
     secondary.id = 'comparison'
     secondary.inert = true
     const mirror = el('iframe')
-    mirror.title = active.name + ' · 只读对照'
+    mirror.title = page.name + ' · 只读对照'
     mirror.setAttribute('sandbox', 'allow-scripts')
-    mirror.src = frame.src
+    mirror.src = 'boards/' + page.id + '.html'
     secondary.append(mirror)
     stage.append(secondary)
-    comparison.value = width > 710 ? '0' : '2'
+    other.value = page.id
+    comparison.value = page === active ? (width > 710 ? '0' : '2') : 'same'
     compareSize()
+  }
+  other.onchange = () => {
+    compareWith(byId.get(other.value))
+    update()
+  }
+  $('compare').onclick = () => {
+    if (secondary) {
+      closeCompare()
+      layout()
+    } else compareWith(active)
+    update()
   }
   $('zoom').onclick = () => {
     natural = !natural
@@ -117,6 +126,7 @@ function setupPreview() {
 
   function anchor(page, state) {
     const query = new URLSearchParams()
+    if (page === active && secondary && other.value !== page.id) query.set('compare', other.value)
     if (state) query.set('state', state)
     if (base && page.kind === 'html' && (width !== base.width || height !== base.height)) {
       query.set('width', width)
@@ -147,7 +157,8 @@ function setupPreview() {
     device.value =
       width === base.width && height === base.height ? 'base' : preset < 0 ? 'custom' : String(preset)
     custom.hidden = device.value !== 'custom'
-    layout()
+    if (secondary && comparison.value === 'same') compareSize()
+    else layout()
   }
   device.onchange = () => {
     custom.hidden = device.value !== 'custom'
@@ -196,10 +207,19 @@ function setupPreview() {
       ...options(),
       new Option('自定义尺寸', 'custom'),
     )
-    comparison.replaceChildren(...options())
+    comparison.replaceChildren(new Option('跟随主画板', 'same'), ...options())
+    other.replaceChildren(
+      new Option('同一画板', active.id),
+      ...project.pages
+        .filter((p) => p !== active && p.kind === 'html')
+        .map((p) => new Option(p.name + ' · ' + p.id, p.id)),
+    )
+    other.parentElement.hidden = other.options.length < 2
     width = size(query.get('width'), width)
     height = size(query.get('height'), height)
     showSize()
+    const target = byId.get(query.get('compare'))
+    if (target?.kind === 'html' && target !== active) compareWith(target)
   }
   return {
     open,
@@ -210,6 +230,9 @@ function setupPreview() {
     exit,
     get view() {
       return view
+    },
+    get compared() {
+      return secondary && other.value !== active.id ? other.value : undefined
     },
     get mirror() {
       return secondary?.firstChild.contentWindow

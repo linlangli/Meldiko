@@ -752,6 +752,10 @@ dialog::backdrop {
   border-radius: 8px;
   border: 1px solid var(--line);
 }
+#compare-options select {
+  min-width: 0;
+  max-width: min(205px, 100%);
+}
 #compare-options label {
   min-width: 0;
   flex-wrap: wrap;

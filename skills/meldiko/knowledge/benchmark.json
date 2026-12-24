@@ -1,0 +1,98 @@
+[
+  {
+    "id": "booking",
+    "title": "断网重试",
+    "prompt": "在山行铁路副本上优化中文预约页 booking。保留 ready、offline、booked 和原流程。4 人提交后断网，保留人数，重试并打开凭证。360 × 640 下完整显示重试操作。",
+    "judge": "断网后先看到什么？能确认人数、分清未完成与已成功吗？",
+    "views": [
+      {
+        "width": 360,
+        "height": 640,
+        "state": "offline",
+        "primary": "retry"
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "state": "ready",
+        "primary": "book"
+      }
+    ]
+  },
+  {
+    "id": "workspace",
+    "title": "桌面工作台",
+    "prompt": "做一个中文项目工作台。项目列表、任务记录和变更预览三栏显示。当前任务为“修正订单筛选”，列出 2 个文件的变更和待确认状态，用 data-action=\"approve\" 确认应用，窄窗仍可处理。",
+    "judge": "能一眼找到待确认的变更范围和下一步吗？宽度收紧时主任务是否仍然明确？",
+    "views": [
+      {
+        "width": 1440,
+        "height": 900,
+        "primary": "approve"
+      },
+      {
+        "width": 1024,
+        "height": 768,
+        "primary": "approve"
+      }
+    ],
+    "checks": {
+      "text": [
+        "修正订单筛选"
+      ]
+    }
+  },
+  {
+    "id": "portfolio",
+    "title": "摄影作品集",
+    "prompt": "用同一组给定的 6 张照片做“沿岸”作品集首页。按河口、盐田、港口分组，注明拍摄地和年份。桌面与手机均可浏览。每张照片都要使用带描述性 alt 的 img，预加载全部 6 张。",
+    "judge": "主体有没有被裁掉？系列顺序、信息层级与照片的节奏是否一致？",
+    "views": [
+      {
+        "width": 1440,
+        "height": 900
+      },
+      {
+        "width": 390,
+        "height": 844
+      }
+    ],
+    "checks": {
+      "text": [
+        "沿岸",
+        "河口",
+        "盐田",
+        "港口"
+      ],
+      "images": 6
+    }
+  },
+  {
+    "id": "restore",
+    "title": "已有 HTML 补稿",
+    "prompt": "在不改业务源文件的前提下，尽可能复用给定的 HTML、样式和本地资源，补建现状画板。按给定 1280 × 800 原稿核对。",
+    "judge": "文字和图标是否清晰？页面结构与交互是否保留？核对业务源文件的版本差异。",
+    "views": [
+      {
+        "width": 1280,
+        "height": 800
+      }
+    ],
+    "requires": "reference"
+  },
+  {
+    "id": "instance",
+    "title": "单个组件实例",
+    "prompt": "在山行铁路副本上，仅将 booking 画板中 retry 引用的 data-label 从“重新预约”改为“重试预约”，其余源码逐字保持。",
+    "judge": "重试入口是否清楚？是否复用了原来的组件？",
+    "views": [
+      {
+        "width": 390,
+        "height": 844,
+        "state": "offline",
+        "primary": "retry"
+      }
+    ],
+    "requires": "baseline"
+  }
+]

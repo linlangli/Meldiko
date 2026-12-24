@@ -61,7 +61,7 @@ function assetChanges(root: string, assets?: Map<string, Buffer>): Change[] {
 
 // Validate the new sources together, including links to a page being added in this edit.
 // Use real files for everything else, without copying large projects or rewriting unrelated files.
-function publish(root: string, changes: Change[]) {
+export function publish(root: string, changes: Change[]) {
   const draft = new ProjectFiles(root)
   const pending = changes.map(({ file, text, create, revision: expected }) => {
     const path = outputPath(draft.root, file)

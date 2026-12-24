@@ -11,8 +11,9 @@ export {
   type Animation,
 } from './schema.ts'
 export { initProject, addPage, updatePage, updateShared } from './edit.ts'
-export { patches, inspectElement } from './patch.ts'
+export { patchSource, patches, inspectElement } from './patch.ts'
 export { outputPath, ProjectFiles } from './files.ts'
-export { searchElements, affectedPages, type ElementRef } from './elements.ts'
+export { revision, searchElements, affectedPages, type ElementRef } from './elements.ts'
 export { prepareHtml } from './import.ts'
 export { designSystem, type Finding } from './system.ts'
+export { memoryEdit, readMemory, writeMemory } from './memory.ts'

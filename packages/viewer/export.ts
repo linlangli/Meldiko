@@ -20,6 +20,7 @@ import {
   type ElementRef,
   type Finding,
 } from '@meldiko/core'
+import { measureDesign, type ReviewChecks } from './review.ts'
 import { inspectLayout, locateFindings, comparePixels, auditSummary, validHit, type Hit } from './audit.ts'
 
 const staticDir = fileURLToPath(new URL('./static/', import.meta.url))
@@ -74,6 +75,7 @@ async function capture(
   mode: 'screenshot' | 'audit' | 'thumbnail',
   reference?: Buffer,
   clip?: Finding['clip'],
+  review?: { action: string | null; checks?: ReviewChecks },
 ) {
   const tab = await browser.newPage({
     viewport,
@@ -115,7 +117,8 @@ async function capture(
           })
         : undefined
     if (errors.length) throw new Error(errors.join('\n'))
-    return { png, hits, diff }
+    const evaluation = review && (await frame.locator('body').evaluate(measureDesign, review))
+    return { png, hits, diff, review: evaluation }
   } finally {
     await tab.close()
   }
@@ -169,6 +172,10 @@ export async function validateDesign(
   options: {
     page?: Page
     state?: string
+    review?: boolean
+    primary?: string
+    checks?: ReviewChecks
+    evidence?: boolean
     visual?: boolean
     width?: number
     height?: number
@@ -180,7 +187,9 @@ export async function validateDesign(
   const pages = options.page ? [options.page] : bundle.data.project.pages
   const system = designSystem(bundle, pages)
   const { offset, limit, reference } = options
-  if (!options.visual) return { audit: auditSummary(undefined, system.issues, 0, 0, offset, limit) }
+  if (options.review && options.page?.kind !== 'html') throw new Error('评审需要指定 HTML 画板')
+  if (!options.visual && !options.review)
+    return { audit: auditSummary(undefined, system.issues, 0, 0, offset, limit) }
   function size(page?: Page) {
     const base = page?.viewport ?? bundle.data.project.viewport
     return { width: options.width ?? base.width, height: options.height ?? base.height }
@@ -204,6 +213,7 @@ export async function validateDesign(
   }
   const visual: Finding[] = []
   let browser: Browser | undefined, player: Buffer | undefined
+  let metrics, evidence: Buffer | undefined
   let checked = 0,
     comparison
   try {
@@ -212,14 +222,25 @@ export async function validateDesign(
       const doc = bundle.data.documents[page.id]
       if (doc.motionIds.length) player ??= readFileSync(join(vendor, 'build/player/lottie_light.min.js'))
       browser ??= await launchBrowser()
-      const { hits, diff } = await capture(
+      const states = bundle.data.flows[page.id].states
+      const initial = options.state ? states?.find((s) => s.id === options.state) : states?.[0]
+      const { hits, diff, review, png } = await capture(
         browser,
         size(page),
         board(bundle, page.id, player, options.state),
         1,
-        'audit',
+        options.evidence ? 'thumbnail' : 'audit',
         reference,
+        undefined,
+        options.review
+          ? { action: options.primary ?? initial?.retry ?? null, checks: options.checks }
+          : undefined,
       )
+      if (options.evidence) evidence = png
+      if (review) {
+        metrics = review.metrics
+        visual.push(...locateFindings(page.id, doc.refs, review.hits))
+      }
       visual.push(...locateFindings(page.id, doc.refs, hits))
       if (diff) {
         comparison = diff
@@ -232,8 +253,10 @@ export async function validateDesign(
     await browser?.close()
   }
   return {
+    ...(evidence && { evidence }),
     audit: {
       ...auditSummary(visual, system.issues, checked, pages.length - checked, offset, limit),
+      ...(metrics && { metrics }),
       ...(mixed ? { mixedViewports: true } : { viewport }),
       ...(options.state && { state: options.state }),
       ...(comparison && { comparison }),
