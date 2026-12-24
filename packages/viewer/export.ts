@@ -20,8 +20,10 @@ import {
   type ElementRef,
   type Finding,
 } from '@meldiko/core'
+import { properties, sampleStyles, StyleComparison, validSamples, type StyleSample } from './consistency.ts'
 import { measureDesign, type ReviewChecks } from './review.ts'
 import { inspectComposition, sampleImage } from './appearance.ts'
+import measureReference from '../../skills/meldiko/atlas/reference.cjs'
 import { inspectLayout, locateFindings, comparePixels, auditSummary, validHit, type Hit } from './audit.ts'
 
 const staticDir = fileURLToPath(new URL('./static/', import.meta.url))
@@ -67,15 +69,13 @@ export async function launchBrowser() {
   }
 }
 
-export async function sampleAsset(bytes: Buffer, mime: string, thumbnail = false) {
+export async function sampleAsset(bytes: Buffer, mime: string, thumbnail = false, reference = false) {
   const browser = await launchBrowser()
   try {
     const host = await browser.newPage({ offline: true })
-    return await host.evaluate(sampleImage, {
-      source: 'data:' + mime + ';base64,' + bytes.toString('base64'),
-      asset: true,
-      thumbnail,
-    })
+    const source = 'data:' + mime + ';base64,' + bytes.toString('base64')
+    if (reference) return await host.evaluate(measureReference, { source, thumbnail })
+    return await host.evaluate(sampleImage, { source, asset: true, thumbnail })
   } finally {
     await browser.close()
   }
@@ -88,10 +88,15 @@ async function capture(
   html: string,
   scale: number,
   mode: 'screenshot' | 'audit' | 'thumbnail',
-  reference?: Buffer,
-  clip?: Finding['clip'],
-  review?: { action: string | null; checks?: ReviewChecks; aesthetic?: boolean; thumbnail?: boolean },
+  options: {
+    reference?: Buffer
+    clip?: Finding['clip']
+    review?: { action: string | null; checks?: ReviewChecks; aesthetic?: boolean; thumbnail?: boolean }
+    refs?: ElementRef[]
+    crossPage?: boolean
+  },
 ) {
+  const { reference, clip, review, refs } = options
   const tab = await browser.newPage({
     viewport,
     offline: true,
@@ -123,7 +128,8 @@ async function capture(
       mode === 'audit' && !reference && !review?.aesthetic
         ? undefined
         : await tab.screenshot({ type: 'png', animations: 'disabled', caret: 'hide', clip })
-    const hits = mode === 'screenshot' ? [] : await frame.locator('body').evaluate(inspectLayout)
+    const hits =
+      mode === 'screenshot' || options.crossPage ? [] : await frame.locator('body').evaluate(inspectLayout)
     const diff =
       reference && png
         ? await tab.evaluate(comparePixels, {
@@ -135,7 +141,9 @@ async function capture(
     const evaluation = review && (await frame.locator('body').evaluate(measureDesign, review))
     let appearance
     if (review?.aesthetic && png) {
-      const { overlays, notes, ...type } = await frame.locator('body').evaluate(inspectComposition)
+      const { overlays, notes, ...type } = await frame
+        .locator('body')
+        .evaluate(inspectComposition, review.action)
       const background = overlays.length
         ? await tab.screenshot({
             type: 'png',
@@ -152,7 +160,15 @@ async function capture(
       })
       appearance = { sample, preview, ...type, notes: overlayNote ? [overlayNote, ...notes] : notes }
     }
-    return { png, hits, diff, review: evaluation, appearance }
+    const samples = refs
+      ? await frame.locator('body').evaluate(sampleStyles, {
+          components: refs.flatMap((ref, i) => (ref.component ? [i] : [])),
+          properties,
+        })
+      : []
+    // Grouping needs equality only. Do not persist classes or application state in the cache.
+    for (const sample of samples) sample.group = digest(sample.group).slice(0, 24)
+    return { png, hits, diff, review: evaluation, appearance, samples }
   } finally {
     await tab.close()
   }
@@ -195,7 +211,7 @@ export async function screenshot(
   const html = page.kind === 'html' ? board(bundle, page.id, player, state) : imageBoard(bundle, page)
   const browser = await launchBrowser()
   try {
-    return (await capture(browser, viewport, html, scale, 'screenshot', undefined, clip)).png!
+    return (await capture(browser, viewport, html, scale, 'screenshot', { clip })).png!
   } finally {
     await browser.close()
   }
@@ -213,6 +229,7 @@ export async function validateDesign(
     checks?: ReviewChecks
     evidence?: boolean
     visual?: boolean
+    crossPage?: boolean
     width?: number
     height?: number
     reference?: Buffer
@@ -221,7 +238,8 @@ export async function validateDesign(
   },
 ) {
   const pages = options.page ? [options.page] : bundle.data.project.pages
-  const system = designSystem(bundle, pages)
+  const system = options.crossPage ? { issues: [] } : designSystem(bundle, pages)
+  const styles = new StyleComparison()
   const { offset, limit, reference } = options
   if (options.review && options.page?.kind !== 'html') throw new Error('评审需要指定 HTML 画板')
   if (!options.visual && !options.review)
@@ -260,23 +278,27 @@ export async function validateDesign(
       browser ??= await launchBrowser()
       const states = bundle.data.flows[page.id].states
       const initial = options.state ? states?.find((s) => s.id === options.state) : states?.[0]
-      const { hits, diff, review, png, appearance } = await capture(
+      const { hits, diff, review, png, appearance, samples } = await capture(
         browser,
         size(page),
         board(bundle, page.id, player, options.state),
         1,
         options.evidence ? 'thumbnail' : 'audit',
-        reference,
-        undefined,
-        options.review
-          ? {
-              action: options.primary ?? initial?.retry ?? null,
-              checks: options.checks,
-              aesthetic: options.aesthetic,
-              thumbnail: options.thumbnail,
-            }
-          : undefined,
+        {
+          reference,
+          crossPage: options.crossPage,
+          review: options.review
+            ? {
+                action: options.primary ?? initial?.retry ?? null,
+                checks: options.checks,
+                aesthetic: options.aesthetic,
+                thumbnail: options.thumbnail,
+              }
+            : undefined,
+          refs: pages.length > 1 ? doc.refs : undefined,
+        },
       )
+      styles.add(page.id, size(page), doc.refs, samples)
       if (options.evidence) evidence = png
       if (appearance) {
         const { sample, notes, preview, ...type } = appearance
@@ -298,11 +320,13 @@ export async function validateDesign(
   } finally {
     await browser?.close()
   }
+  const { issues: cross, comparedStyles } = styles.compare()
   return {
     ...(evidence && { evidence }),
     ...(thumbnail && { thumbnail }),
     audit: {
-      ...auditSummary(visual, system.issues, checked, pages.length - checked, offset, limit),
+      ...auditSummary(visual, [...cross, ...system.issues], checked, pages.length - checked, offset, limit),
+      comparedStyles,
       ...(aesthetic && { aesthetic }),
       ...(metrics && { metrics }),
       ...(mixed ? { mixedViewports: true } : { viewport }),
@@ -312,7 +336,7 @@ export async function validateDesign(
   }
 }
 
-type Thumbnails = Record<string, { key: string; digest?: string; hits: Hit[] }>
+type Thumbnails = Record<string, { key: string; digest?: string; hits: Hit[]; samples: StyleSample[] }>
 const digest = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex')
 // Never follow cache paths supplied by the previous export, or reuse executable HTML.
 function previousFile(root: string, folder: string, file: string) {
@@ -357,10 +381,17 @@ async function build(bundle: Bundle, out: string, previous?: string) {
   const thumbnails: Thumbnails = Object.create(null)
   const counts = { rendered: 0, reused: 0 }
   const { issues: consistency, ...system } = designSystem(bundle)
+  const styles = new StyleComparison()
   const visual: Finding[] = []
 
   // Bump the renderer version when capture settings or readiness rules change.
-  const settings = JSON.stringify(['png-v2', digest(inspectLayout.toString()), chromium.executablePath()])
+  const settings = JSON.stringify([
+    'png-v3',
+    digest(inspectLayout.toString()),
+    digest(sampleStyles.toString()),
+    properties,
+    chromium.executablePath(),
+  ])
   let browser: Browser | undefined
   try {
     for (const page of project.pages) {
@@ -374,20 +405,40 @@ async function build(bundle: Bundle, out: string, previous?: string) {
       if (!page.cover) covers[page.id] = 'previews/' + page.id + '.png'
       const viewport = page.viewport ?? project.viewport
       const scale = Math.min(1, 640 / viewport.width)
+      const refs = bundle.data.documents[page.id].refs
       const key = createHash('sha256')
         .update(settings)
-        .update(JSON.stringify([viewport.width, viewport.height, scale]))
+        .update(
+          JSON.stringify([
+            viewport.width,
+            viewport.height,
+            scale,
+            refs.flatMap((ref, i) => (ref.component ? [i] : [])),
+          ]),
+        )
         .update(html)
         .digest('hex')
       const entry = cached[page.id]
-      if (previous && entry?.key === key && Array.isArray(entry.hits) && entry.hits.every(validHit)) {
+      if (
+        previous &&
+        entry?.key === key &&
+        Array.isArray(entry.hits) &&
+        entry.hits.every(validHit) &&
+        validSamples(entry.samples, refs.length)
+      ) {
         const png = !page.cover && previousFile(previous, 'previews', page.id + '.png')
         if (page.cover || (png && digest(png) === entry.digest)) {
           if (png) {
             put(covers[page.id], png)
             counts.reused++
           }
-          thumbnails[page.id] = { key, hits: entry.hits, ...(png && { digest: entry.digest }) }
+          thumbnails[page.id] = {
+            key,
+            hits: entry.hits,
+            samples: entry.samples,
+            ...(png && { digest: entry.digest }),
+          }
+          styles.add(page.id, viewport, refs, entry.samples)
           // The source revision or component may change even when its expanded HTML is identical.
           visual.push(...locateFindings(page.id, bundle.data.documents[page.id].refs, entry.hits))
           continue
@@ -395,16 +446,18 @@ async function build(bundle: Bundle, out: string, previous?: string) {
       }
       browser ??= await launchBrowser()
       try {
-        const { png, hits } = await capture(
+        const { png, hits, samples } = await capture(
           browser,
           viewport,
           html,
           scale,
           page.cover ? 'audit' : 'thumbnail',
+          { refs },
         )
+        styles.add(page.id, viewport, refs, samples)
         const issues = locateFindings(page.id, bundle.data.documents[page.id].refs, hits)
         visual.push(...issues)
-        thumbnails[page.id] = { key, hits }
+        thumbnails[page.id] = { key, hits, samples }
         if (png) {
           put(covers[page.id], png)
           thumbnails[page.id].digest = digest(png)
@@ -453,12 +506,12 @@ async function build(bundle: Bundle, out: string, previous?: string) {
     `const design = ${asJson({ project, flows, motions, clips, covers, locations, refs })}\n`,
   )
   const checked = Object.keys(thumbnails).length
-  const audit = auditSummary(visual, consistency, checked, project.pages.length - checked)
+  const { issues: cross, comparedStyles } = styles.compare()
+  const checks = [...cross, ...consistency]
+  const audit = { ...auditSummary(visual, checks, checked, project.pages.length - checked), comparedStyles }
   put(
     'viewer/review.js',
-    'const reviewData = ' +
-      asJson({ system, audit: { ...audit, issues: [...visual, ...consistency] } }) +
-      '\n',
+    'const reviewData = ' + asJson({ system, audit: { ...audit, issues: [...visual, ...checks] } }) + '\n',
   )
   return { thumbnails: counts, audit }
 }

@@ -1,8 +1,10 @@
 import { parse, parseFragment, type DefaultTreeAdapterTypes as DOM } from 'parse5'
 import postcss from 'postcss'
 import values from 'postcss-value-parser'
-import type { Page } from './schema.ts'
-import type { Bundle } from './project.ts'
+import type { Page, Project } from './schema.ts'
+import { inspectBoard, type Bundle } from './project.ts'
+import type { ProjectFiles } from './files.ts'
+import { theme as starterTheme } from './starter.ts'
 import { parameterNames } from './parameters.ts'
 import { attr } from './elements.ts'
 
@@ -10,6 +12,7 @@ export type Finding = {
   rule: string
   message: string
   page?: string
+  peer?: string
   file?: string
   line?: number
   selector?: string
@@ -79,6 +82,60 @@ function property(prop: string) {
   if (prop === 'font-size') return '字体'
   if (prop === 'box-shadow') return '阴影'
   if (prop === 'transition-duration') return '动效'
+}
+
+// Prefer the shared theme, then the selected page's own CSS (including imported HTML).
+// Keep only short design values. Starter defaults aren't a project decision.
+function guideTokens(files: ProjectFiles, paths: string[]) {
+  const tokens = new Map<string, string>()
+  for (const path of new Set(paths)) {
+    const css = files.read(path).toString()
+    if (!css.includes(':root') || css.trim() === starterTheme.trim()) continue
+    for (const { root, prop, value } of declarations(path, css)) {
+      if (
+        !root ||
+        !/^--[\w-]{1,48}$/.test(prop) ||
+        !value ||
+        value.length > 90 ||
+        /url\s*\(|data:|[{};]|[\r\n]/i.test(value)
+      )
+        continue
+      const literal = /^(?:#|[\d.-]|(?:var|rgb|hsl|oklch|clamp|color|calc|lab|lch|hwb)\w*\()/i.test(value)
+      if (literal || /font|family/i.test(prop)) tokens.set(prop, value)
+    }
+  }
+  const priority = (name: string) =>
+    Number(/accent|primary|brand|paper|ink|background|text|font|radius|space/i.test(name))
+  const entries = [...tokens].sort(([a], [b]) => priority(b) - priority(a))
+  return entries.length ? Object.fromEntries(entries.slice(0, 8)) : undefined
+}
+
+export function guideContext(files: ProjectFiles, project: Project, page?: Page) {
+  const board = page?.kind === 'html' ? inspectBoard(files, project, page) : undefined
+  const styles = project.tokens ? [project.tokens] : []
+  if (page && board) styles.push(...board.dependencies.filter((f) => /\.css$/i.test(f)), page.src)
+  const tokens = guideTokens(files, styles)
+  const common = {
+    viewport: page?.viewport ?? project.viewport,
+    ...(tokens && { tokens }),
+    ...(page && { page: page.id }),
+  }
+  const dependencies = board?.dependencies ?? []
+  const states = board?.flow.states
+  const components = dependencies.flatMap((f) =>
+    /^components\/[\w-]+\.html$/.test(f) ? [f.slice(11, -5)] : [],
+  )
+  const assets = dependencies.filter((f) => /\.(png|jpe?g|avif|webp|svg)$/i.test(f) && f.length <= 100)
+  const actions = [...new Set(board?.flow.triggers.map((t) => t.element))]
+  return {
+    ...common,
+    ...(components.length && { components: components.slice(0, 5) }),
+    ...(assets.length && { assets: assets.slice(0, 3) }),
+    ...(states?.length && {
+      states: states.slice(0, 6).map(({ id, retry }) => ({ id, ...(retry && { retry }) })),
+    }),
+    ...(actions.length && { actions: actions.slice(0, 6) }),
+  }
 }
 
 export function designSystem(bundle: Bundle, pages: Page[] = bundle.data.project.pages) {

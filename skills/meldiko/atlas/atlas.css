@@ -240,3 +240,81 @@ aside small {
     font-size: 22px;
   }
 }
+
+.lesson {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 14px 16px;
+  margin: 0 0 23px;
+  border: 1px solid #e4e5ed;
+  background: white;
+  border-radius: 10px;
+}
+.lesson button {
+  flex: none;
+  color: #4839cd;
+  background: #eeecff;
+  font-size: 14px;
+  border-radius: 6px;
+  padding: 7px 12px;
+}
+.lesson button[aria-pressed='true'] {
+  background: #fff0dd;
+  color: #91420a;
+}
+.lesson p {
+  color: #555b6f;
+  font-size: 14px;
+  margin: 0;
+}
+nav {
+  max-height: calc(100svh - 135px);
+  overflow-y: auto;
+  position: sticky;
+  top: 20px;
+}
+nav a {
+  flex-shrink: 0;
+  padding-block: 9px;
+}
+.switch {
+  flex-shrink: 0;
+}
+@media (max-width: 480px) {
+  .lesson {
+    display: block;
+  }
+  .lesson button {
+    margin-bottom: 8px;
+  }
+  .switch button {
+    padding-inline: 10px;
+  }
+}
+#collection {
+  flex: none;
+  margin: 0 0 10px;
+}
+#collection button {
+  flex: 1;
+  padding: 7px 0;
+}
+#categories {
+  overflow-y: auto;
+  min-height: 0;
+  scrollbar-width: thin;
+}
+#categories a {
+  margin-bottom: 3px;
+}
+#application {
+  margin: 0 0 24px;
+  padding: 0 0 18px;
+  border-bottom: 1px solid #e3e4eb;
+}
+#application p {
+  color: #555b6f;
+  margin: 0;
+  line-height: 1.8;
+}

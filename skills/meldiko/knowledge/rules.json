@@ -94,5 +94,25 @@
     "id": "mixed",
     "keys": "长标题|换行|本地化|中英文|国际化|多语言|i18n|localization",
     "advice": "保留对象名称和状态，先收次要元数据。英文路径允许在分隔处折行，截断要能查看原文。"
+  },
+  {
+    "id": "route",
+    "keys": "地图|步行|路线规划|map|route",
+    "advice": "用起终点形状和连续线表达路径。验证窄屏说明面板展开后，下一段路径与转弯点仍可见。"
+  },
+  {
+    "id": "steps",
+    "keys": "教程|步骤|课程|练习|steps|lesson|course",
+    "advice": "当前步骤只示范一个动作，保留上一步的参照物。提供可核对的结果和继续入口。"
+  },
+  {
+    "id": "plans",
+    "keys": "定价|套餐|订阅|年付|pricing|subscription|plans",
+    "advice": "按相同周期、单位和人数对齐方案，核对真实扣款、续费时点与当前方案的区别。"
+  },
+  {
+    "id": "settings",
+    "keys": "通知设置|权限|开关|免打扰|settings|permissions|toggle",
+    "advice": "写清设置影响的设备或成员。用开关位置与文案补充颜色，区分关闭、不可用和待保存。"
   }
 ]

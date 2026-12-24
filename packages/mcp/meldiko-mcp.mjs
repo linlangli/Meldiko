@@ -76,10 +76,11 @@ for (const [name, op] of Object.entries(operations)) {
     async (args) => {
       try {
         const target = await directory(args.directory)
-        const { thumbnail, ...result } = await op.execute({ ...args, directory: target })
+        const { thumbnail, beforeThumbnail, ...result } = await op.execute({ ...args, directory: target })
         const content = [{ type: 'text', text: JSON.stringify(result) }]
-        if (typeof thumbnail === 'string')
-          content.push({ type: 'image', mimeType: 'image/png', data: thumbnail })
+        for (const data of [beforeThumbnail, thumbnail]) {
+          if (typeof data === 'string') content.push({ type: 'image', mimeType: 'image/png', data })
+        }
         if (name === 'screenshot_capture') {
           const png = readFileSync(result.output)
           content.push({ type: 'image', mimeType: 'image/png', data: png.toString('base64') })

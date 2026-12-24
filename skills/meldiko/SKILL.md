@@ -1,6 +1,6 @@
 ---
 name: meldiko
-description: 用 Meldiko 从已有页面补建设计稿，或按需求创建、修改可点击的 HTML 原型，检查视觉布局和设计一致性，交付离线预览。也可复用设计稿实现业务页面。
+description: 用 Meldiko 创建、补建或修改可点击的 HTML 设计稿，提取参考图的设计语言，检查布局与跨页一致性并交付离线预览。也可对照业务代码同步差异、复用设计稿开发界面。
 ---
 
 # Meldiko
@@ -12,6 +12,8 @@ description: 用 Meldiko 从已有页面补建设计稿，或按需求创建、�
 ## 从已有页面补稿
 
 已有实现、需要还原现状或补齐缺页时，先读[补稿流程](references/from-existing.md)。优先用本地 `import` 直接复用 HTML 和依赖。按原页面核对布局与交互，仅补缺失内容，保留已有设计和业务源文件。
+
+已有画板需要与业务代码对照或同步时，按[差异与同步](references/sync.md)先用本地 CLI `sync` 只读预检。只在用户要求的方向和范围内应用。
 
 ## 从设计稿开发业务页面
 
@@ -28,7 +30,7 @@ description: 用 Meldiko 从已有页面补建设计稿，或按需求创建、�
 
 ## 从零设计与改版
 
-新设计或明显改版时先读[设计规划](references/direction.md)，用 `project_inspect` 的 `guide` 检索产品与任务。新稿或改善视觉时按[视觉方向](references/art-direction.md)加 `style:true` 取一份参考，按需用 `asset` 分析项目图片。结合[视觉设计](references/visual-design.md)，按目标选读[移动端](references/mobile-design.md)、[桌面应用](references/desktop-design.md)或[网站](references/web-design.md)。复用组件变体、同页状态或跨页流程时读[交互状态](references/interaction-design.md)。局部修改沿用现有风格。用户要多版对比或记住偏好时读[方案比较](references/alternatives.md)。
+新稿或明显改版按[设计规划](references/direction.md)用 `project_inspect` 传 `guide`（产品、任务和一项约束）、`compact:true,style:true`，已有画板加 `page`。优先沿用项目里的素材、组件和主题，从业务内容中选一处能辨认产品的细节。用户提供界面截图时按[参考图分析](references/reference-image.md)用 `reference`，只借鉴指定特征。按风格选样稿或分析照片时读[视觉方向](references/art-direction.md)。结合[视觉设计](references/visual-design.md)，按目标选读[移动端](references/mobile-design.md)、[桌面应用](references/desktop-design.md)或[网站](references/web-design.md)。复用组件变体、同页状态或跨页流程时读[交互状态](references/interaction-design.md)。局部修改沿用现有风格。用户要多版对比或记住偏好时读[方案比较](references/alternatives.md)。
 
 项目有稳定约定时按[项目记忆](references/memory.md)继承和记录，优先复用已确认的决定。中文混排、配色或构图需要深入调整时读[排版与布局](references/craft.md)。已有设计用 `project_inspect` 传 `system:true`，按需加 `query` 搜变量名、类别或组件。先用真实长度的脱敏内容完成一两张代表画板，检查构图、文字层级和主要操作，再提取主题和组件扩展其他页面。起始页仅为示例，按产品调整。
 
@@ -39,6 +41,6 @@ description: 用 Meldiko 从已有页面补建设计稿，或按需求创建、�
 
 写入已校验结构。只渲染可信项目。调用 `preview_open` 指定首屏 page，已自动检查视觉与规范，复用缓存。需要重拍动态内容用 refresh:true，要求打开时用 open:true。仅打包用 `project_export`，交付整个 dist。
 
-先看返回的 `audit`，复核本次改动的提示，修复后更新预览。需定位问题、比较原稿或检查窄屏时读[验收方法](references/design-review.md)。按需用 `screenshot_capture` 看代表页和异常，避免重复全量检查。流程用 project_validate 加 journeys:true，实际试走关键路径。新设计、改版或要求评审时按[审稿与打磨](references/critique.md)检查代表页。视觉审稿用 `aesthetic:true`，能看图时按需加 `thumbnail:true`。优先修正影响任务的具体问题。预览、视觉检查和截图可指定 page、state、width、height。交付可点击的 url、entry 绝对路径、试用建议和未验证项。
+先看返回的 `audit`，复核本次改动的提示，修复后更新预览。跨页样式差异用 `project_validate` 加 `crossPage:true` 单独看。需对照页面、定位问题、比较原稿或检查窄屏时读[验收方法](references/design-review.md)。按需用 `screenshot_capture` 看代表页和异常，避免重复全量检查。流程用 project_validate 加 journeys:true，实际试走关键路径。新设计、改版或要求评审时按[审稿与打磨](references/critique.md)检查代表页。视觉审稿用 `aesthetic:true`。局部改动难取舍时用 `project_validate` 传 `page,trial` 只读试排，能看图时按需加 `thumbnail:true`。优先修正影响任务的具体问题。预览、视觉检查和截图可指定 page、state、width、height。交付可点击的 url、entry 绝对路径、试用建议和未验证项。
 
 跨模型或版本评测才读[评测流程](references/benchmark.md)。工作区错误或缺少某项 MCP 工具时，从本文件真实路径向上三级定位插件根目录，运行 `node "<根目录>/packages/cli/meldiko.mjs" --help`，命令加 `--json`，使用设计目录绝对路径。

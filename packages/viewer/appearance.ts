@@ -166,15 +166,16 @@ export async function sampleImage({
 }
 
 // Optional composition review. These are prompts for a designer, not pass/fail rules.
-export function inspectComposition(body: HTMLElement) {
+export function inspectComposition(body: HTMLElement, action: string | null = null) {
   const notes: Hit[] = []
   const overlays: Overlay[] = []
   const sizes = new Map<number, number>()
   const families = new Set<string>()
-  const root = body.querySelector<HTMLElement>(':modal') ?? body
+  const root = Array.from(body.querySelectorAll<HTMLElement>(':modal,[aria-modal=true]')).find(shown) ?? body
   function shown(el: HTMLElement) {
     const r = el.getBoundingClientRect()
     return (
+      !el.closest('[inert],[aria-hidden=true],[hidden]') &&
       r.width > 0 &&
       r.height > 0 &&
       r.bottom > 0 &&
@@ -186,6 +187,14 @@ export function inspectComposition(body: HTMLElement) {
   }
   function note(el: HTMLElement, rule: string, message: string) {
     if (notes.some((n) => n.rule === rule)) return
+    for (
+      let node = el.closest('[data-meldiko-ignore]');
+      node;
+      node = node.parentElement?.closest('[data-meldiko-ignore]') ?? null
+    ) {
+      const skip = node.getAttribute('data-meldiko-ignore')!.split(/[\s,]+/)
+      if (skip.includes(rule) || skip.includes('all')) return
+    }
     const index = el.closest('[data-meldiko-ref]')?.getAttribute('data-meldiko-ref')
     const r = el.getBoundingClientRect()
     const x = Math.max(0, Math.floor(r.left) - 12),
@@ -240,6 +249,86 @@ export function inspectComposition(body: HTMLElement) {
       })
     }
   }
+  // Compare only an identified primary action and adjacent peers in the same group.
+  // A row of equally important filters, tabs or product cards needs no forced hierarchy.
+  function standsOut(fill: string, group: HTMLElement) {
+    const rgb = (color: string) => /^rgb\((\d+), (\d+), (\d+)\)$/.exec(color)?.slice(1).map(Number)
+    const ink = rgb(fill)
+    if (!ink) return false
+    let paper = [255, 255, 255]
+    for (let el: HTMLElement | null = group; el; el = el.parentElement) {
+      const css = getComputedStyle(el)
+      if (css.backgroundImage !== 'none' || css.opacity !== '1') return false
+      if (css.backgroundColor === 'rgba(0, 0, 0, 0)') continue
+      const color = rgb(css.backgroundColor)
+      if (!color) return false
+      paper = color
+      break
+    }
+    return Math.hypot(...ink.map((channel, i) => channel - paper[i])) > 60
+  }
+  const buttons = 'button,a[href],[role=button],[data-action],[data-meldiko-primary]'
+  const usable = (e: HTMLElement) =>
+    shown(e) && !e.matches(':disabled,[aria-disabled=true],[aria-pressed],[aria-selected],[aria-current]')
+  const primary = Array.from(root.querySelectorAll<HTMLElement>(buttons)).find(
+    (el) => (action ? el.dataset.action === action : el.hasAttribute('data-meldiko-primary')) && usable(el),
+  )
+  if (primary) {
+    const label = primary.innerText
+      .trim()
+      .replace(/\s+/g, ' ')
+      .replace(/[→↗›»!！。]+$/, '')
+      .trim()
+    if (
+      /^(?:点击这里|点这里|点击查看|立即体验|马上体验|了解更多|click here|learn more|get started|try it now)$/i.test(
+        label,
+      ) &&
+      !primary.matches('[aria-describedby],[aria-labelledby],[aria-label]')
+    )
+      note(
+        primary,
+        'action-copy',
+        '主操作的文案较笼统。按点击后实际发生的事写清动作和对象，保留已确认的文案。',
+      )
+    const group = primary.parentElement
+    if (group && !group.closest('nav,[role=toolbar],[role=tablist],[role=menu]')) {
+      const peers = Array.from(group.children).filter(
+        (e): e is HTMLElement => e instanceof HTMLElement && e.matches(buttons) && usable(e),
+      )
+      const css = getComputedStyle(primary)
+      const box = primary.getBoundingClientRect()
+      if (
+        peers.length >= 2 &&
+        peers.length <= 4 &&
+        css.backgroundImage === 'none' &&
+        css.opacity === '1' &&
+        standsOut(css.backgroundColor, group)
+      ) {
+        const twin = peers.find((el) => {
+          const s = getComputedStyle(el)
+          const r = el.getBoundingClientRect()
+          return (
+            el !== primary &&
+            s.backgroundColor === css.backgroundColor &&
+            s.backgroundImage === 'none' &&
+            s.color === css.color &&
+            s.fontWeight === css.fontWeight &&
+            s.fontSize === css.fontSize &&
+            s.border === css.border &&
+            s.opacity === css.opacity &&
+            Math.abs(r.height - box.height) < 4 &&
+            Math.abs(r.top - box.top) <= box.height + 24
+          )
+        })
+        if (twin)
+          note(
+            twin,
+            'action-weight',
+            '此操作和主操作的底色、文字和高度相近。若后果有主次，试将次要项改为描边，保持原有点击范围。',
+          )
+      }
+    }
+  }
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   let inspected = 0
   for (let node = walker.nextNode(); node && inspected < 3000; node = walker.nextNode()) {
@@ -253,6 +342,17 @@ export function inspectComposition(body: HTMLElement) {
     sizes.set(size, (sizes.get(size) ?? 0) + 1)
     families.add(style.fontFamily)
     checkBackdrop(el, node, style, size)
+    if (
+      !el.closest('pre,code,kbd,samp,[contenteditable]') &&
+      /^(?:lorem ipsum(?:[ ,.]|$)|your (?:headline|title) here\b|这里是(?:示例|占位)文案|请在此处输入标题|\[(?:产品名称|品牌名称|插入标题)\])/i.test(
+        node.textContent.trim(),
+      )
+    )
+      note(
+        el,
+        'placeholder-copy',
+        '首屏仍有占位内容。替换为项目中可核实、长度接近真实使用的脱敏文案，再检查换行。',
+      )
     if (el.matches('p,blockquote') && el.innerText.length > 50 && parseFloat(style.lineHeight) < size * 1.3)
       note(el, 'leading', '长段落行距偏紧，可试排 1.5 倍行高并检查是否改善连续阅读。')
   }
@@ -270,6 +370,36 @@ export function inspectComposition(body: HTMLElement) {
   )
   if (headings.length > 1)
     note(headings[1], 'hierarchy', '首屏有多个一级标题，缩小画面核对第一眼能否确定主题。')
+  for (const heading of headings) {
+    const intro = heading.nextElementSibling
+    if (
+      !(intro instanceof HTMLParagraphElement) ||
+      !shown(intro) ||
+      !heading.innerText.trim() ||
+      !intro.innerText.trim() ||
+      heading.childElementCount ||
+      intro.childElementCount
+    )
+      continue
+    const h = getComputedStyle(heading),
+      p = getComputedStyle(intro)
+    const gap = intro.getBoundingClientRect().top - heading.getBoundingClientRect().bottom
+    if (
+      h.fontSize === p.fontSize &&
+      h.fontWeight === p.fontWeight &&
+      h.fontFamily === p.fontFamily &&
+      h.color === p.color &&
+      h.textAlign === p.textAlign &&
+      h.letterSpacing === p.letterSpacing &&
+      gap >= 0 &&
+      gap < parseFloat(p.fontSize)
+    )
+      note(
+        heading,
+        'title-separation',
+        '一级标题与紧邻的说明文字同字号、同字重、同色且间距较小。试用已有标题字重或增大段距，缩小画面检查层级。',
+      )
+  }
   for (const el of root.querySelectorAll<HTMLImageElement>('img')) {
     if (!el.naturalWidth || !el.naturalHeight || !shown(el)) continue
     const css = getComputedStyle(el)

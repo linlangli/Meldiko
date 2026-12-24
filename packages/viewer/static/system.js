@@ -67,13 +67,16 @@
           audit.checked +
           ' 张 HTML 画板的初始状态，跳过 ' +
           audit.skipped +
-          ' 张图片。提示需要结合实际布局复核。',
+          ' 张图片。可跨页对照的样式有 ' +
+          audit.comparedStyles +
+          ' 组，请结合实际布局复核。',
       ),
     )
     if (!audit.total) content.append(el('h3', '未发现需要复核的项目'))
     const sections = [
       ['视觉检查', audit.issues.slice(0, audit.visual)],
-      ['设计一致性', audit.issues.slice(audit.visual)],
+      ['跨页样式差异', audit.issues.slice(audit.visual, audit.visual + audit.crossPage)],
+      ['设计一致性', audit.issues.slice(audit.visual + audit.crossPage)],
     ]
     for (const [label, issues] of sections) {
       if (!issues.length) continue
@@ -91,14 +94,16 @@
         }
         for (const issue of batch) {
           const page = byId.get(issue.page)
-          const row = page ? link(pageLink(page.id), undefined, 'spec-row') : el('div', undefined, 'spec-row')
+          const peer = byId.get(issue.peer)
+          const hash = page && pageLink(page.id) + (peer ? '?compare=' + peer.id : '')
+          const row = page ? link(hash, undefined, 'spec-row') : el('div', undefined, 'spec-row')
           const detail = el('div')
           const where = [issue.file && issue.file + ':' + issue.line, issue.component, issue.selector]
           if (group === content) detail.append(el('span', issue.message))
           if (issue.clip) where.push('(' + issue.clip.x + ', ' + issue.clip.y + ')')
           detail.append(el('small', where.filter(Boolean).join(' · ')))
           row.append(detail)
-          if (page) row.append(el('small', page.name + ' →'))
+          if (page) row.append(el('small', page.name + (peer ? ' ↔ ' + peer.name : '') + ' →'))
           group.append(row)
         }
       }

@@ -5,6 +5,7 @@
     "module": "NodeNext",
     "allowImportingTsExtensions": true,
     "noEmit": true,
+    "allowJs": true,
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
     "skipLibCheck": true

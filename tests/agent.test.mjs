@@ -692,3 +692,76 @@ test('import rejects app shells, escaping dependencies and asset collisions with
   assert.ok(!existsSync(join(design, 'pages/main/other.html')))
   assert.equal(text(join(design, 'project.json')), previous)
 })
+
+test('dry rendering accepts CLI patch inputs and MCP returns original then candidate outside the JSON', async (t) => {
+  const { root, cli } = workspace(t)
+  const call = await connect(t, root)
+  const directory = 'review',
+    page = 'home'
+  await call('project_init', {
+    directory,
+    id: 'train',
+    page,
+    html: '<!doctype html><main data-page="home"><h1 style="font-size:20px">行程核对</h1></main>',
+  })
+  const trial = [{ selector: 'h1', style: { 'font-size': '32px' } }]
+  const args = ['validate', directory, '--page', page, '--trial']
+  const first = cli([...args, JSON.stringify(trial)])
+  assert.deepEqual(first.trial.before.fontSizes, [20])
+  assert.deepEqual(first.trial.after.fontSizes, [32])
+  const input = JSON.stringify(trial)
+  assert.deepEqual(cli([...args, '-', '--revision', first.revision], input), first)
+  const plain = await call('project_validate', { directory, page, trial })
+  assert.equal(plain.content.length, 1)
+  assert.deepEqual(plain.structuredContent, first)
+  const { structuredContent, content } = await call('project_validate', {
+    directory,
+    page,
+    trial,
+    thumbnail: true,
+  })
+  assert.deepEqual(structuredContent, first)
+  assert.deepEqual(JSON.parse(content[0].text), first)
+  assert.deepEqual(
+    content.map((item) => item.type),
+    ['text', 'image', 'image'],
+  )
+  assert.notEqual(content[1].data, content[2].data)
+  const original = await call('project_validate', { directory, page, aesthetic: true, thumbnail: true })
+  assert.equal(content[1].data, original.content[1].data)
+  await call('page_update', { directory, id: page, patches: trial, revision: first.revision })
+  const updated = await call('project_validate', { directory, page, aesthetic: true, thumbnail: true })
+  assert.equal(content[2].data, updated.content[1].data)
+})
+
+test('CLI and MCP agree on a real screenshot, only attach requested reference images and preserve inputs', async (t) => {
+  const { root, cli } = workspace(t)
+  const call = await connect(t, root)
+  const directory = 'images',
+    guide = '订票 手机 瑞士网格',
+    reference = 'sample.png'
+  mkdirSync(join(root, directory))
+  const atlas = await call('project_inspect', { directory, guide: '暗色终端', style: true, thumbnail: true })
+  const bytes = Buffer.from(atlas.content[1].data, 'base64')
+  writeFileSync(join(root, directory, reference), bytes)
+  const result = cli(['inspect', directory, '--reference', reference, '--guide', guide, '--style'])
+  assert.equal(result.style.id, 'swiss')
+  assert.equal(result.profile.id, 'booking')
+  assert.equal(result.reference.colors.background, '#11161b')
+  assert.ok(result.reference.typography.lineCandidates >= 3)
+  const input = { directory, reference, guide, style: true }
+  const plain = await call('project_inspect', input)
+  assert.deepEqual(plain.structuredContent, result)
+  assert.equal(plain.content.length, 1)
+  const withPreview = await call('project_inspect', { ...input, thumbnail: true })
+  assert.deepEqual(
+    withPreview.content.map((item) => item.type),
+    ['text', 'image'],
+  )
+  assert.deepEqual(JSON.parse(withPreview.content[0].text), result)
+  assert.deepEqual(withPreview.structuredContent, result)
+  const [width, height] = size(Buffer.from(withPreview.content[1].data, 'base64'))
+  assert.ok(width > height && width <= 640)
+  assert.deepEqual(readdirSync(join(root, directory)), [reference])
+  assert.deepEqual(readFileSync(join(root, directory, reference)), bytes)
+})

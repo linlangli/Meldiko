@@ -24,6 +24,19 @@ test('local guidance before init, narrow domain and page mode override', async (
   assert.equal(brief.rules.length, 2)
   assert.equal((await inspect({ guide: 'finance landing page', mode: 'persuade' })).profile.id, 'brand')
   assert.equal((await inspect({ guide: 'photo gallery' })).mode, 'experience')
+  for (const [query, profile] of [
+    ['趋势图 数据分析', 'insights'],
+    ['路线规划 地图', 'routes'],
+    ['在线课程 练习', 'learning'],
+    ['SaaS 订阅定价', 'pricing'],
+    ['通知设置 免打扰', 'settings'],
+  ]) {
+    const result = await inspect({ guide: query, examples: true, style: true })
+    assert.equal(result.profile.id, profile)
+    assert.equal(result.style.id, profile)
+    assert.ok(result.example.good && result.example.poor && result.example.check)
+    assert.ok(result.rules.length > 0 && result.rules.length <= 3)
+  }
   assert.ok((await inspect({ guide: 'qzz123' })).hint)
   await assert.rejects(inspect({ guide: '预约', text: 'A' }), /guide/)
   assert.equal(existsSync(directory), false)
@@ -149,4 +162,114 @@ test('malformed memory never permits a partial write to an unrelated note', asyn
     await assert.rejects(call('shared_update', { memory: { product: '不应保存' } }), /偏好|嵌套/)
     assert.equal(readFileSync(file, 'utf8'), initial)
   }
+})
+
+test('compact plans keep one original detail, a narrow-screen decision and a check in every scene', async (t) => {
+  const { call } = fixture(t)
+  const profiles = JSON.parse(readFileSync('skills/meldiko/knowledge/profiles.json', 'utf8'))
+  const details = new Set()
+  for (const { id } of profiles) {
+    const opts = { guide: id, style: true }
+    const compact = await call('project_inspect', { ...opts, compact: true })
+    assert.equal(compact.profile.id, id)
+    for (const key of ['order', 'detail', 'narrow', 'check']) assert.ok(compact.brief[key], id + ' ' + key)
+    details.add(compact.brief.detail)
+    assert.ok(compact.style.palette.accent)
+    assert.equal(compact.style.sizes.length, 3)
+    assert.equal(compact.reuse, undefined)
+    assert.ok(JSON.stringify(compact).length < JSON.stringify(await call('project_inspect', opts)).length, id)
+  }
+  assert.equal(details.size, profiles.length)
+  await call('project_init', { id: 'simple' })
+  const plan = await call('project_inspect', { guide: '预约 空状态', style: true, page: 'home' })
+  assert.equal(plan.reuse.tokens, undefined)
+  assert.ok(plan.style.palette)
+  assert.match(plan.brief.order, /空白原因/)
+  assert.match(plan.style.url, /view=mobile/)
+})
+
+test('a page plan stays local and uses real components, material, tokens and recovery steps', async (t) => {
+  const { call, example, directory } = fixture(t)
+  example()
+  writeFileSync(join(directory, 'pages/rail/pass.html'), '<broken>')
+  const guide = '订票 断网重试 手机'
+  const inspect = (options) => call('project_inspect', { guide, style: true, ...options })
+  const { brief, reuse, style } = await inspect({ page: 'booking' })
+  assert.equal(reuse.tokens['--pine'], '#126452')
+  assert.deepEqual(reuse.components, ['brand', 'button'])
+  assert.deepEqual(reuse.assets, ['valley.svg'])
+  assert.ok(reuse.actions.includes('retry'))
+  assert.equal(style.palette, undefined)
+  assert.match(style.url, /view=mobile/)
+  assert.match(brief.check, /offline.*retry/)
+  assert.ok(!JSON.stringify(reuse).includes('<main'))
+  assert.equal((await inspect({ compact: true })).reuse.tokens['--pine'], '#126452')
+  assert.equal((await inspect({})).reuse, undefined)
+  assert.match((await inspect({ page: 'compact', guide: '订票' })).style.url, /view=mobile/)
+  await assert.rejects(inspect({ page: 'missing' }), /画板不存在/)
+})
+
+test('trial renders one state and viewport without writing, checks revisions and distinguishes lost controls', async (t) => {
+  const { call, example, directory } = fixture(t)
+  example()
+  const page = 'booking',
+    state = 'offline',
+    width = 360,
+    height = 640
+  const src = join(directory, 'pages/rail/booking.html')
+  const original = readFileSync(src, 'utf8')
+  const edits = [{ selector: '.landscape', style: { height: 'clamp(108px, 100svh - 510px, 55vw)' } }]
+  const compare = (opts) => call('project_validate', { page, state, width, height, trial: edits, ...opts })
+  const { trial, revision, thumbnail } = await compare()
+  assert.equal(thumbnail, undefined)
+  assert.deepEqual(trial.viewport, { width, height })
+  assert.equal(trial.state, state)
+  assert.equal(trial.before.issues[0].rule, 'primary-fold')
+  assert.ok(trial.before.primary.overflow > 0)
+  assert.equal(trial.after.primary.overflow, 0)
+  assert.ok(trial.before.palette.length && trial.after.palette.length)
+  assert.ok(trial.before.mostDetail && trial.after.mostDetail)
+  assert.equal(trial.warning, undefined)
+  assert.match(revision, /^[0-9a-f]{12}$/)
+  assert.equal(readFileSync(src, 'utf8'), original)
+  assert.equal(existsSync(join(directory, 'dist')), false)
+  assert.equal(existsSync(join(directory, 'screenshots')), false)
+  await assert.rejects(compare({ revision: '000000000000' }), /版本/)
+  for (const invalid of [
+    { page: undefined },
+    { crossPage: true },
+    { journeys: true },
+    { limit: 1 },
+    { reference: 'diff.png' },
+  ])
+    await assert.rejects(compare(invalid), /trial/)
+  await assert.rejects(call('project_validate', { page, revision }), /trial/)
+  await assert.rejects(compare({ trial: [{ selector: '#missing', text: 'oops' }] }))
+  const hidden = await compare({
+    trial: [{ selector: '[data-when=offline]', style: { display: 'none' } }],
+    revision,
+  })
+  assert.match(hidden.trial.warning, /控件减少/)
+  assert.equal(readFileSync(src, 'utf8'), original)
+  await call('page_update', { id: page, patches: edits, revision })
+  await assert.rejects(compare({ revision }), /版本/)
+})
+
+test('page-local CSS contributes reusable roles without exporting URLs or choosing the stock palette', async (t) => {
+  const { call } = fixture(t)
+  const html = `<!doctype html><style>
+   :root {--accent:#215e7a;--font-size-body:17px;--unrelated:'private-note';--font-image:url('data:image/gif;base64,R0lGODlhAQABAIAAAAUEBA==')}
+   @media (min-width: 1000px){:root{--accent:#000}}
+   .local{--other:#fff}
+   </style><main data-page="home"><p>示例</p></main>`
+  await call('project_init', { id: 'existing', html })
+  const opts = { page: 'home', guide: '文章阅读', style: true }
+  const plan = await call('project_inspect', opts)
+  assert.deepEqual(plan.reuse.tokens, { '--accent': '#215e7a', '--font-size-body': '17px' })
+  assert.equal(plan.style.palette, undefined)
+  assert.equal(plan.style.sizes, undefined)
+  await call('page_update', { id: 'home', html: html.replace('--accent:#215e7a;', '--space:12px;') })
+  const spacing = await call('project_inspect', opts)
+  assert.ok(spacing.style.palette)
+  assert.equal(spacing.style.sizes, undefined)
 })

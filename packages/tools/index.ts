@@ -1,4 +1,4 @@
-import { polishPage } from './polish.ts'
+import { polishPage, trialPage } from './polish.ts'
 import { designGuide, modeKeys } from './guide.ts'
 import { execFile } from 'node:child_process'
 import {
@@ -25,12 +25,15 @@ import {
   checkJourneys,
   viewport,
   designSystem,
+  guideContext,
   flow,
   id,
   initProject,
   loadProject,
   outputPath,
   prepareHtml,
+  importAssets,
+  syncSource,
   updatePage,
   updateShared,
   patches,
@@ -133,15 +136,18 @@ const shared = project.extend({
   revision,
   theme: z.record(z.string().nullable()).optional(),
 })
-const thumbnail = z.boolean().optional().describe('按需附一张小图供视觉模型查看')
+const thumbnail = z.boolean().optional().describe('按需附缩略图供视觉模型查看')
 const inspect = project.extend({
-  style: z.boolean().optional().describe('配合 guide 取单份样稿、字体与色板'),
+  style: z.boolean().optional().describe('按 guide 选一个场景或风格样稿，如“记账 瑞士网格”'),
+  reference: name
+    .optional()
+    .describe('本地界面图片相对路径，估计配色、版式、文字层级与间距。可加 guide、page'),
   asset: name.optional().describe('单独分析设计目录内的本地图片，返回取色与放字建议'),
   thumbnail,
   memory: z.boolean().optional().describe('读取产品、设计记忆与 revision'),
   directions: z.number().int().min(2).max(3).optional().describe('配合 guide 给出 2–3 种构图方案'),
   examples: z.boolean().optional(),
-  guide: name.max(400).optional().describe('建稿前本地检索，传产品、任务和约束关键词'),
+  guide: name.max(400).optional().describe('产品与任务关键词。compact 取设计建议，page 引用已有画板'),
   mode: z.enum(modeKeys).optional(),
   system: z.boolean().optional().describe('按页列出设计变量和共享组件，支持 query、limit、offset'),
   page: page.optional(),
@@ -158,6 +164,11 @@ const inspect = project.extend({
 })
 const viewOptions = { state: id.optional().describe('指定 HTML 画板状态'), width: size, height: size }
 const validate = project.extend({
+  trial: patches
+    .optional()
+    .describe('指定 page，按 page_update 的补丁试排，对照前后，不写入。thumbnail 返回原稿、试稿两张图'),
+  revision,
+  crossPage: z.boolean().optional().describe('仅检查同尺寸 HTML 画板间的样式差异，包含离线渲染'),
   aesthetic: z.boolean().optional().describe('截图取色并检查首屏排版和裁切，包含 review'),
   thumbnail,
   review: z.boolean().optional().describe('评审指定 HTML 画板的首屏与操作，包含视觉检查'),
@@ -221,7 +232,33 @@ function findPage({ pages }: Project, key: string) {
   return found
 }
 
-async function inspectImage(directory: string, file: string, thumbnail?: boolean) {
+// Suggest only close opaque swatches, and leave deciding their roles to the project.
+function matchTheme(colors: Record<string, string>, tokens?: Record<string, string>) {
+  const matches: Record<string, string> = {}
+  if (!tokens) return matches
+  const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  for (const [role, value] of Object.entries(colors)) {
+    const ref = rgb(value)
+    let closest = 24
+    for (const [name, token] of Object.entries(tokens)) {
+      const hex = token.replace(/^#([\da-f])([\da-f])([\da-f])$/i, '#$1$1$2$2$3$3')
+      if (!/^#[\da-f]{6}$/i.test(hex)) continue
+      const distance = Math.hypot(...rgb(hex).map((v, i) => v - ref[i]))
+      if (distance >= closest) continue
+      matches[role] = name
+      closest = distance
+    }
+  }
+  return matches
+}
+
+async function inspectImage(
+  directory: string,
+  file: string,
+  thumbnail?: boolean,
+  kind: 'asset' | 'reference' = 'asset',
+  tokens?: Record<string, string>,
+) {
   const mime = new Map([
     ['.png', 'image/png'],
     ['.jpg', 'image/jpeg'],
@@ -230,14 +267,19 @@ async function inspectImage(directory: string, file: string, thumbnail?: boolean
     ['.svg', 'image/svg+xml'],
     ['.avif', 'image/avif'],
   ]).get(extname(file).toLowerCase())
-  if (!mime) throw new Error('asset 支持 PNG、JPEG、WebP、SVG 或 AVIF')
+  if (!mime) throw new Error(kind + ' 支持 PNG、JPEG、WebP、SVG 或 AVIF')
   const files = new ProjectFiles(directory)
   const stat = lstatSync(outputPath(files.root, file))
-  if (stat.size > 12 * 1024 * 1024) throw new Error('asset 图片不能超过 12 MB')
-  const { sample, preview } = await sampleAsset(files.read(file), mime, thumbnail)
+  if (!stat.isFile() || stat.size > 12 * 1024 * 1024) throw new Error(kind + ' 需要不超过 12 MB 的图片文件')
+  const { sample, preview } = await sampleAsset(files.read(file), mime, thumbnail, kind === 'reference')
+  const closeTokens = 'colors' in sample ? matchTheme(sample.colors, tokens) : {}
   return {
     ok: true,
-    asset: { ...sample, ...(mime === 'image/svg+xml' && { vector: true }) },
+    [kind]: {
+      ...sample,
+      ...(Object.keys(closeTokens).length && { closeTokens }),
+      ...(mime === 'image/svg+xml' && { vector: true }),
+    },
     ...(preview && { thumbnail: preview }),
   }
 }
@@ -278,37 +320,55 @@ async function inspectProject(args: z.output<typeof inspect>) {
       throw new Error('asset 仅支持 thumbnail')
     return inspectImage(directory, args.asset, args.thumbnail)
   }
-  if (args.thumbnail && !args.style) throw new Error('thumbnail 需要 style 或 asset')
+  if (args.thumbnail && !args.style && !args.reference)
+    throw new Error('thumbnail 需要 style、asset 或 reference')
   if (args.memory) {
     if (Object.keys(args).some((k) => !['directory', 'memory', 'compact'].includes(k)))
       throw new Error('memory 仅支持 compact')
     return { ok: true, memory: readMemory(directory, compact) }
   }
-  if (args.guide) {
+  if (args.guide || args.reference) {
+    if (!args.guide && (args.mode || args.limit || args.examples || args.directions || args.style))
+      throw new Error('mode、limit、examples、directions 和 style 需要 guide')
     if (
       Object.keys(args).some(
         (k) =>
-          !['directory', 'guide', 'mode', 'limit', 'examples', 'directions', 'style', 'thumbnail'].includes(
-            k,
-          ),
+          ![
+            'directory',
+            'guide',
+            'reference',
+            'mode',
+            'limit',
+            'examples',
+            'directions',
+            'style',
+            'thumbnail',
+            'compact',
+            'page',
+          ].includes(k),
       )
     )
-      throw new Error('guide 仅支持 mode、limit、examples、directions、style 和 thumbnail')
+      throw new Error(
+        'guide 或 reference 仅支持 mode、limit、examples、directions、style、thumbnail、compact 和 page',
+      )
+    const concise = compact ?? Boolean(page || args.reference)
     const memory = existsSync(join(directory, 'project.json')) ? readMemory(directory, true) : undefined
-    const guide = designGuide(
-      args.guide,
-      args.mode,
-      limit,
-      args.examples,
-      args.directions,
-      memory?.preferences,
-      args.style,
-    )
+    let context
+    if (page || (concise && memory)) {
+      const files = new ProjectFiles(directory)
+      const project = files.json('project.json', manifest)
+      context = guideContext(files, project, page ? findPage(project, page) : undefined)
+    }
+    const guide = args.guide
+      ? designGuide(args.guide, { ...args, compact: concise }, memory?.preferences, context)
+      : undefined
     return {
-      ...guide,
-      ...(args.thumbnail &&
-        guide.style &&
-        'id' in guide.style && { thumbnail: await samplePreview(guide.style.url) }),
+      ...(guide ?? (context && { reuse: context })),
+      ...(args.reference
+        ? await inspectImage(directory, args.reference, args.thumbnail, 'reference', context?.tokens)
+        : args.thumbnail &&
+          guide?.style &&
+          'id' in guide.style && { thumbnail: await samplePreview(guide.style.url) }),
       ...(memory && (memory.product || memory.design || memory.preferences) && { memory }),
     }
   }
@@ -547,15 +607,35 @@ export const importCommand = tool(
     if (existing && (width || height)) throw new Error('已有设计沿用原视口，请省略 width 和 height')
     if (lstatSync(directory, { throwIfNoEntry: false })?.isSymbolicLink())
       throw new Error('禁止通过符号链接导入设计')
-    const { html, assets, title, removed } = prepareHtml(root, from, id)
+    const prepared = prepareHtml(root, from, id)
+    const { html, assets, title, removed } = prepared
     const pageName = name ?? (title || id)
-    const input = { ...placement, html, assets }
+    const input = { ...placement, html, assets: importAssets(id, from, prepared) }
     const bundle = existing
       ? addPage(directory, { ...input, id, name: pageName })
       : initProject(directory, { ...input, page: id, pageName, width, height })
     ignorePreview(bundle.root)
     return { ...summary(bundle), page: id, assets: assets.size, removed, directory: bundle.root }
   },
+)
+
+// A business root must be supplied locally. Never register this command as an MCP tool.
+export const syncCommand = tool(
+  'sync',
+  '检查代码与画板差异，按指定方向同步',
+  project.extend({
+    root: name,
+    from: name,
+    id: id.optional(),
+    selector: name.optional(),
+    token: name.optional(),
+    apply: z.enum(['pull', 'push']).optional(),
+    revision: z
+      .string()
+      .regex(/^[a-f0-9]{16}$/)
+      .optional(),
+  }),
+  syncSource,
 )
 
 export const operations = {
@@ -621,9 +701,36 @@ export const operations = {
   ),
   project_validate: tool(
     'validate',
-    '检查结构与一致性。visual 检查视觉布局，review 评审指定画板。',
+    '检查结构与一致性。visual 检查布局，aesthetic 审稿，trial 只读试排局部补丁。',
     validate,
-    async ({ directory, page, reference, journeys, ...options }) => {
+    async ({ directory, page, reference, journeys, trial, revision, ...options }) => {
+      if (trial) {
+        if (
+          !page ||
+          reference ||
+          journeys ||
+          options.crossPage ||
+          options.limit !== undefined ||
+          options.offset !== undefined
+        )
+          throw new Error('trial 需要 page，仅支持单页、单一视口与状态的完整对照')
+        const bundle = loadProject(directory)
+        const { width, height, state, primary, thumbnail } = options
+        return trialPage(
+          directory,
+          bundle,
+          findPage(bundle.data.project, page).id,
+          trial,
+          { width, height, state, primary, thumbnail },
+          revision,
+        )
+      }
+      if (revision) throw new Error('revision 需要 trial')
+      if (options.crossPage) {
+        if (page || reference || options.review || options.aesthetic || options.state)
+          throw new Error('crossPage 需要多页检查，请省略单页参数')
+        options.visual = true
+      }
       if (options.thumbnail && !options.aesthetic) throw new Error('thumbnail 需要 aesthetic')
       if (options.aesthetic) options.review = true
       if (options.primary && !options.review) throw new Error('primary 需要 review')

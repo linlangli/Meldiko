@@ -2,22 +2,25 @@
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { join } from 'node:path'
-import { failure, importCommand, operations, projectRoot } from '@meldiko/tools'
+import { failure, importCommand, syncCommand, operations, projectRoot } from '@meldiko/tools'
 
 const help = `Meldiko · HTML 设计稿
   meldiko import [目录] --id 画板ID --from 页面.html [--root 站点根目录] [--name 页面名称] [--width 宽 --height 高]
+  meldiko sync [目录] --root 站点根目录 --from 页面.html --id 画板ID [--selector 纯文本元素] [--apply pull|push --revision 版本]
+  meldiko sync [目录] --root 站点根目录 --from 主题.css --token=--变量名 [--id 导入画板ID] [--apply pull|push --revision 版本]
   meldiko init [目录] [--id 项目ID] [--name 名称] [--width 390 --height 844] [--page home --page-name 首页] [--flow JSON] [--layout-group ID]
   meldiko inspect [目录] --asset 图片相对路径
+  meldiko inspect [目录] --reference 参考图相对路径 [--guide 关键词] [--page ID] [--style]
   meldiko inspect [目录] --memory [--compact]
   meldiko shared [目录] --memory JSON [--revision 版本]
-  meldiko inspect [目录] --guide 关键词 [--style] [--examples] [--directions 2|3] [--mode operate|read|experience|persuade] [--limit 数量]
+  meldiko inspect [目录] --guide 关键词 [--compact] [--page ID] [--style] [--examples] [--directions 2|3] [--mode operate|read|experience|persuade] [--limit 数量]
   meldiko inspect [目录] [--compact] [--query 名称] [--page ID | --component ID | --theme] [--selector 选择器]
   meldiko inspect [目录] --system [--query 变量或组件] [--limit 数量] [--offset 偏移]
   meldiko inspect [目录] [--page ID] [--text 文案] [--role 角色] [--target 目标画板] [--limit 数量] [--offset 偏移]
   meldiko shared [目录] --component ID --create 片段.html | --component ID --patches JSON [--revision 版本] | --theme JSON
   meldiko page add [目录] --id 画板ID [--name 名称] [--html 页面.html | --clone 源ID] [--flow 交互.json] [--viewport JSON] [--layout-group ID]
   meldiko page update [目录] --id 画板ID [--name 名称] [--note 说明] [--polish JSON] [--html 页面.html | --patches JSON [--revision 版本]] [--flow 交互.json] [--viewport JSON] [--layout-group ID]
-  meldiko validate [目录] [--page ID] [--journeys] [--review | --aesthetic] [--primary 动作ID] [--visual [--state ID] [--width 宽 --height 高] [--reference 对照图.png]] [--limit 数量] [--offset 偏移]
+  meldiko validate [目录] [--page ID] [--journeys] [--review | --aesthetic | --cross-page | --trial JSON [--revision 版本]] [--primary 动作ID] [--visual [--state ID] [--width 宽 --height 高] [--reference 对照图.png]] [--limit 数量] [--offset 偏移]
   meldiko preview [目录] [--page 画板ID [--compare 另一画板ID] | --section 分类或分组ID] [--state ID] [--width 宽 --height 高] [--open] [--refresh]
   meldiko screenshot [目录] --page 画板ID [--output 相对路径.png] [--width 宽 --height 高] [--scale 1|2|3] [--clip JSON] [--state ID]
   meldiko export [目录] [--refresh]
@@ -25,12 +28,15 @@ const help = `Meldiko · HTML 设计稿
 
 所有命令均支持 --json，目录默认为项目根目录下的 meldiko/。
 import 的 --from 相对 --root（默认当前目录）。首次创建项目，后续仅新增画板，保留原视口。
+sync 默认只读。pull 将业务更新带回设计，push 仅回写选中的文本或主题变量。
 init 和 page add 可以用 --section、--group 选择位置，用 --section-name、--group-name 指定新名称。
 init 也支持 --html。--html 和 --flow 接受文件路径、内联内容或 -（标准输入）。
 preview 默认返回本地 URL，指定 --open 时用系统浏览器打开。`
 
 const strings = [
   'from',
+  'token',
+  'apply',
   'root',
   'id',
   'name',
@@ -47,6 +53,7 @@ const strings = [
   'html',
   'flow',
   'patches',
+  'trial',
   'revision',
   'component',
   'selector',
@@ -78,6 +85,7 @@ function parse() {
     options: {
       ...Object.fromEntries(strings.map((key) => [key, { type: 'string' }])),
       compact: { type: 'boolean' },
+      'cross-page': { type: 'boolean' },
       review: { type: 'boolean' },
       aesthetic: { type: 'boolean' },
       style: { type: 'boolean' },
@@ -95,7 +103,7 @@ function parse() {
   })
   if (!positionals.length || values.help) return
   const command = positionals[0] === 'page' ? positionals.splice(0, 2).join(' ') : positionals.shift()
-  const op = [importCommand, ...Object.values(operations)].find((o) => o.command === command)
+  const op = [importCommand, syncCommand, ...Object.values(operations)].find((o) => o.command === command)
   if (!op || positionals.length > 1) throw new Error(help)
   if (Object.values(values).filter((v) => v === '-').length > 1) throw new Error('标准输入只能用于一个参数')
   const input = { directory: positionals[0] ?? join(projectRoot(), 'meldiko') }
@@ -108,10 +116,23 @@ function parse() {
       input[key] = Number(value)
     else if (
       typeof value === 'string' &&
-      ['html', 'create', 'flow', 'patches', 'theme', 'clip', 'viewport', 'polish', 'memory'].includes(key)
+      [
+        'html',
+        'create',
+        'flow',
+        'patches',
+        'trial',
+        'theme',
+        'clip',
+        'viewport',
+        'polish',
+        'memory',
+      ].includes(key)
     ) {
       const markup = key === 'html' || key === 'create'
-      const inline = value.trimStart().startsWith(markup ? '<' : key === 'patches' ? '[' : '{')
+      const inline = value
+        .trimStart()
+        .startsWith(markup ? '<' : key === 'patches' || key === 'trial' ? '[' : '{')
       const text = inline ? value : readFileSync(value === '-' ? 0 : value, 'utf8')
       input[key] = markup ? text : JSON.parse(text)
     } else input[key] = value
@@ -120,6 +141,69 @@ function parse() {
 }
 
 function report(result) {
+  if (result.trial) {
+    const { before, after, viewport, state, warning } = result.trial
+    console.log(
+      [result.page, viewport.width + ' × ' + viewport.height, state, '仅试排，未写入', result.revision]
+        .filter(Boolean)
+        .join(' · '),
+    )
+    for (const [name, item] of [
+      ['原稿', before],
+      ['试稿', after],
+    ]) {
+      console.log(
+        `${name} · 首屏操作 ${item.controlsInView}/${item.controls} · 字号 ${item.fontSizes.join('/') || '无'} · 检查提示 ${item.total} 项`,
+      )
+      if (item.primary) console.log(`  主操作 ${item.primary.action} · 超出首屏 ${item.primary.overflow}px`)
+      console.log(
+        '  代表色 ' + item.palette.join(' ') + (item.mostDetail ? ' · 细节密集区域 ' + item.mostDetail : ''),
+      )
+      for (const [label, items] of [
+        ['检查', item.issues],
+        ['建议', item.suggestions],
+      ])
+        for (const item of items)
+          console.log('  ' + [label, item.rule, item.selector, item.message].filter(Boolean).join(' · '))
+    }
+    if (warning) console.warn(warning)
+    return
+  }
+  if (result.revision && result.from) {
+    console.log('业务 ' + result.from + ' ↔ 设计 ' + (result.file ?? result.page))
+    if (result.differences) {
+      const labels = {
+        'source-changed': '业务更新',
+        'design-changed': '保留设计修改',
+        added: '新增资源',
+        detached: '脱离引用，保留文件',
+        conflict: '双方修改',
+        untracked: '缺少共同基线',
+      }
+      for (const d of result.differences) console.log('  ' + labels[d.status] + ' · ' + d.file)
+      if (!result.differences.length) console.log('两端内容一致')
+      if (result.textChanges?.total)
+        console.log(
+          '可逐项对照的文案 · ' +
+            result.textChanges.total +
+            ' 处　' +
+            result.textChanges.selectors.join('、'),
+        )
+    } else
+      console.log(
+        (result.selector ?? result.token) +
+          ' · ' +
+          JSON.stringify(result.source) +
+          ' ↔ ' +
+          JSON.stringify(result.design),
+      )
+    if (result.affected.length) console.log('涉及画板 · ' + result.affected.join('、'))
+    if (result.applied) console.log('已同步 · ' + result.applied)
+    else if (result.blocked) console.log('已暂停整页同步，请按差异逐项合并')
+    else if (result.changed || result.updateBaseline)
+      console.log('预检完成，应用时附带 --revision ' + result.revision)
+    return
+  }
   if (result.pages === undefined) return console.log(JSON.stringify(result))
   console.log(`${result.name} · ${result.pages} 张画板（${result.html} 张 HTML）· ${result.motions} 款动效`)
   for (const board of result.boards ?? []) {
@@ -171,7 +255,14 @@ function report(result) {
         console.log('  ' + [i.component, i.selector, i.message].filter(Boolean).join('  '))
     }
     if (comparison) console.log('原稿差异 · ' + comparison.percent + '%', comparison.bounds ?? '')
-    console.log('设计一致性 · ' + consistency + ' 条建议')
+    console.log(
+      '设计一致性 · ' +
+        consistency +
+        ' 条建议' +
+        (result.audit.comparedStyles !== undefined
+          ? '，跨页对照 ' + result.audit.comparedStyles + ' 组，差异 ' + result.audit.crossPage + ' 处'
+          : ''),
+    )
     for (const item of issues) {
       const where = [
         item.page,

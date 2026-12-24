@@ -214,3 +214,79 @@ test('offline design panel lists components and findings, supports narrow screen
   await page.keyboard.press('Escape')
   await panel.waitFor({ state: 'hidden' })
 })
+
+test('cross-page review uses one vote per page, compares rendered styles and reuses cached peers', async (t) => {
+  const { directory, validate, run } = fixture(t)
+  initProject(directory)
+  updateShared(directory, {
+    component: 'cta',
+    create: '<button class="btn {{kind|solid}}">{{label}}</button>',
+  })
+  const markup = (id, odd = false) => `<style>
+    .btn {padding:10px 20px;border-radius:8px;font-size:16px;background:#143c38;color:white}
+    .local .btn {border-radius:14px;font-size:18px}
+    .note {font-weight:${odd ? '700' : '400'}}
+    </style><main data-page="${id}" class="${odd ? 'local' : 'plain'}">
+    <template data-component="cta" data-label="private-copy"></template>
+    ${odd ? '<template data-component="cta" data-label="again"></template>' : ''}
+    <span class="note" data-meldiko-style="caption">info</span>
+    <h1 data-meldiko-ignore="cross-page" style="color:${odd ? 'red' : 'black'}">Test</h1>
+    </main>`
+  updatePage(directory, { id: 'home', html: markup('home', true) })
+  for (const id of ['details', 'receipt']) addPage(directory, { id, html: markup(id) })
+  addPage(directory, { id: 'desktop', viewport: { width: 1200, height: 800 }, html: markup('desktop', true) })
+  const audit = await validate({ crossPage: true })
+  assert.equal(audit.crossPage, 2)
+  assert.equal(audit.comparedStyles, 2)
+  assert.equal(audit.total, 2)
+  const drift = audit.issues.find((i) => i.component === 'cta')
+  assert.equal(drift.page, 'home')
+  assert.equal(drift.peer, 'details')
+  assert.equal(drift.selector, '.btn')
+  assert.match(drift.message, /18px.*16px.*14px.*8px/)
+  assert.doesNotMatch(JSON.stringify(audit), /private-copy/)
+  assert.equal((await validate({ visual: true })).crossPage, 2)
+  assert.equal((await validate({ visual: true, page: 'home' })).crossPage, 0)
+  await assert.rejects(validate({ crossPage: true, page: 'home' }), /多页/)
+  const { entry, audit: first } = await run('project_export')
+  const cached = await run('preview_open')
+  assert.equal(cached.thumbnails.reused, 4)
+  assert.deepEqual(first, cached.audit)
+  assert.equal(first.crossPage, 2)
+  const browser = await launchBrowser()
+  t.after(() => browser.close())
+  const tab = await browser.newPage({ offline: true })
+  tab.setDefaultTimeout(4000)
+  await tab.goto(pathToFileURL(entry).href)
+  await tab.click('#standards')
+  await tab.locator('#standards-switch button').last().click()
+  await tab.locator('#standards-content a[href="#page-home?compare=details"]').first().click()
+  await tab.waitForSelector('#stage.compare')
+  assert.equal(await tab.locator('#stage iframe').count(), 2)
+  updatePage(directory, { id: 'home', html: markup('home') })
+  const fixed = await run('project_export')
+  assert.equal(fixed.thumbnails.reused, 3)
+  assert.equal(fixed.audit.crossPage, 0)
+})
+
+test('different component variants, hidden nodes and ambiguous instances are not compared', async (t) => {
+  const { directory, validate } = fixture(t)
+  initProject(directory)
+  updateShared(directory, {
+    component: 'note',
+    create: '<p class="{{variant}}" style="padding:5px">hello</p>',
+  })
+  for (const id of ['home', 'second']) {
+    const a = id === 'home'
+    const html = `<style>p,button{font-size:${a ? 12 : 18}px}</style>
+      <main data-page="${id}">
+      <template data-component="note" data-variant="${a ? 'short' : 'long'}"></template>
+      ${a ? '<section class="header"><h1>Page title</h1></section>' : '<section><h1>Object title</h1></section>'}
+      <button class="item-link">${a ? '<span>Detail</span>' : '<i>01</i> Detail'}</button>
+      <button class="tab" aria-selected="${a}">Account</button>
+      <button class="next" ${a ? 'hidden' : ''}>Next</button>
+      <button class="item">One</button>${a ? '<button class="item" style="font-size:17px">Two</button>' : ''}</main>`
+    ;(a ? updatePage : addPage)(directory, { id, html })
+  }
+  assert.equal((await validate({ crossPage: true })).total, 0)
+})

@@ -95,6 +95,7 @@ MCP 由客户端按需以标准输入输出（stdio）启动，不监听网络�
 ```sh
 node packages/cli/meldiko.mjs inspect --guide '预约 断网 短屏' --examples --directions 2 --json
 node packages/cli/meldiko.mjs inspect examples/ridge-line --memory --compact --json
+node packages/cli/meldiko.mjs inspect examples/ridge-line --page booking --guide '订票 断网重试 手机' --style --compact --json
 node packages/cli/meldiko.mjs validate examples/ridge-line --page booking --state offline --width 360 --height 640 --review --json
 node packages/cli/meldiko.mjs preview examples/ridge-line --page pass --compare compact --width 390 --height 844
 node packages/cli/meldiko.mjs evaluate --json
@@ -103,6 +104,7 @@ node packages/cli/meldiko.mjs evaluate --json
 | 用途 | MCP 参数和结果 |
 | --- | --- |
 | 规划 | `project_inspect` 的 `guide` 支持中英文关键词，初始化前可用。按需指定 `mode` 为 operate、read、experience 或 persuade。默认最多 3 条规则，limit 上限为 5 条。加 `examples:true` 查看正反例，加 `directions:2` 或 3 查看构图方案。 |
+| 项目依据 | `guide` 加 `compact:true` 取 `brief` 的信息顺序、产品细节、窄屏取舍和检查方法。指定 `page` 默认紧凑，`reuse` 附项目主题和该画板的组件、素材、状态、动作样例。加 `style:true` 按需补参考色板和字号。已有 `PRODUCT.md` 或 `DESIGN.md` 时仍带简短记忆。完整样稿参数用 `compact:false`。 |
 | 记忆 | `project_inspect` 用 `memory:true` 读版本。用 `shared_update` 传 `memory` 对象，可分别指定 product、design 或 preferences。已有文档时在外层传 `revision`。参见[项目记忆](../skills/meldiko/references/memory.md)与[偏好](../skills/meldiko/references/alternatives.md)。 |
 | 评审 | `project_validate` 指定 HTML 画板并传 `review:true`，含视觉检查。可选 `primary` 指定首屏关键动作。省略时用该状态的 retry 或可见的 data-meldiko-primary。检查结果位于 `audit.metrics` 与 `audit.issues`，普通检查仍允许长页滚动。 |
 | 局部打磨 | `page_update` 在 patches 同级加 `polish:{"state":"offline","width":360,"height":640}`，可加 primary。以相同条件试渲染修改前后，提示减少且未发现新增问题或控件减少才写入。看 `applied` 判断是否应用。仍需验证相邻状态与任务。 |
@@ -116,14 +118,40 @@ node packages/cli/meldiko.mjs evaluate --json
 
 ```sh
 node packages/cli/meldiko.mjs inspect --guide "摄影作品集" --style
+node packages/cli/meldiko.mjs inspect --guide "记账 手机 瑞士网格" --compact --style --json
 node packages/cli/meldiko.mjs inspect examples/ridge-line --asset valley.svg
 node packages/cli/meldiko.mjs validate examples/ridge-line --page booking --state offline --width 360 --height 640 --aesthetic
 ```
 
-- `project_inspect` 用 guide 和 `style:true` 取单个场景的构图、配色、字体和本地参考链接。可在建稿前使用。场景 ID 见[视觉方向](../skills/meldiko/references/art-direction.md)。
+- `project_inspect` 用 guide 和 `style:true` 取单个样稿的构图、配色、字体和本地参考链接。可在建稿前使用。指定视觉风格时保留业务场景的规划，返回该风格的 transfer 与 avoid。场景与风格 ID 见[视觉方向](../skills/meldiko/references/art-direction.md)。
 - `project_inspect` 单独传 `asset`，输入设计目录内相对路径。支持不超过 12 MB 的 PNG、JPEG、WebP、SVG、AVIF。通过离线浏览器解码，提取最多 5 个代表色，并按九宫格寻找可试排文字的区域。放字结果为 null 时需自行选位。请在实际裁切后复核。
 - `project_validate` 指定 HTML 画板并传 `aesthetic:true`。包含 review，无需重复调用。截图取色和首屏审稿建议位于 `audit.aesthetic`，独立于原有问题统计与 polish 写入条件。复杂背景仅抽样部分可见文字行，跳过部分特殊混合、阴影或透明效果。动态画面和局部纹理可能影响结果。
 - 以上三种 MCP 请求均可加 `thumbnail:true` 按需附一张小图，图像仅在 MCP 的图片内容中返回。CLI 输出仍为文字和结构化数据。以上操作均不写入设计文件。
+
+### 分析界面参考图
+
+```sh
+# 只分析用户提供的文件，目录无需初始化
+node packages/cli/meldiko.mjs inspect "/path/to/images" --reference "screen.png" --json
+# 截图已在设计目录中时，可同时取指定画板的复用线索
+node packages/cli/meldiko.mjs inspect meldiko --reference refs/screen.png --page home --guide "账单 手机" --json
+```
+
+MCP 用 `project_inspect` 传 `{"reference":"refs/screen.png","page":"home","guide":"账单 手机"}`。仅 reference 必填，图片相对设计工作区。文件格式和大小同 asset。默认只返回测量、候选色与试排建议，结合项目时会尝试匹配接近的主题色。加 thumbnail:true 附参考图的缩略图，即使同时指定 style 也只附一张。图片不会被导入或加入设计稿，工作区里已有文件的 Git 跟踪状态保持不变。命令与离线页共用同一套分析逻辑。
+
+`reference` 字段中的边距、重复空隙和字形高度按原图像素估计，横向位置按图宽百分比表示。查看 [字段说明与适用边界](../skills/meldiko/references/reference-image.md)。用于验收的 `project_validate.reference` 仍要求同尺寸 PNG，做像素差异对照。
+
+### 局部试排
+
+```sh
+node packages/cli/meldiko.mjs validate examples/ridge-line --page booking --state offline --width 360 --height 640 \
+  --trial '[{"selector":".landscape","style":{"height":"clamp(108px, 100svh - 510px, 55vw)"}}]' --json
+```
+
+MCP 用 `project_validate` 的 `trial` 传同样的补丁数组，语法与 page_update 的 patches 相同。仅对可信 HTML 使用。必须给 page，可传 state、primary、width、height 和源码 revision。一次比较一个视口和状态，不接受分页、journeys、crossPage 或 PNG 对照图。无需另开 aesthetic。CLI 也可从 JSON 文件或标准输入读取补丁。
+
+- 结果中的 `trial.before` 和 `trial.after` 分别列出首屏控件、主操作位置、字号、代表色、细节密集区域（若有）、检查提示总数与前 3 条明细，以及独立的审美建议。控件减少或主操作消失时另有 warning。MCP 可加 `thumbnail:true`，按原稿、试稿顺序接收两张图。
+- 试排不写文件，不会自动选稿。决定采用时再用返回的原稿 revision 和同一组 patches 调 page_update。revision 只保护画板源码，若共享资源有变动请复查。可测量的修复继续使用 polish 验证默认视口与初始状态。参考[审稿流程](../skills/meldiko/references/critique.md)。
 
 ## 从已有 HTML 导入
 
@@ -139,6 +167,17 @@ node "$HOME/.meldiko/current/packages/cli/meldiko.mjs" preview ./meldiko --page 
 
 导入器保留可编辑的 HTML，按需复制本地样式及其依赖、图片、字体与媒体到 `assets/imported/`。同路径同内容的文件会复用。它会移除脚本和内联事件，清除表单提交地址与常见输入值，将跨页链接改为占位链接。导入前检查敏感数据和资源许可，导入后按原路由补交互。无静态内容的框架入口需要先取得渲染结果，详见[补稿流程](../skills/meldiko/references/from-existing.md)。
 
+## 对照和同步业务源码
+
+`import` 会同步生成 `sync/<画板ID>.json`，随设计源码提交。只有本地 CLI 读取指定的业务根目录。以下命令均为只读预检，查看 `revision`、差异和影响范围。具体应用命令及冲突处理见[同步说明](../skills/meldiko/references/sync.md)。
+
+```sh
+cli="$HOME/.meldiko/current/packages/cli/meldiko.mjs"
+node "$cli" sync ./meldiko --root web --from index.html --id home --json
+node "$cli" sync ./meldiko --root web --from index.html --id home --selector '#heading' --json
+node "$cli" sync ./meldiko --root web --from theme.css --token=--accent --json
+```
+
 ## 设计规范和视觉验收
 
 在业务项目根目录使用已安装的 CLI。后两条命令按需替换截图范围和本地对照图。
@@ -153,6 +192,7 @@ node "$cli" validate --visual --page home --reference review/home.png --json
 
 - `project_inspect` 的 `system:true` 返回 `tokens`、`components` 两个计数及 `items`。按变量名、类别、值或组件 ID 查询，默认每次 12 条。扫描实际引用的主题、CSS 和内嵌样式中的顶层 `:root`，列出引用过的 HTML 组件及代表页。超长值和资源 URL 不进入展示清单。
 - `project_validate` 默认不执行脚本，按文件检查缺失变量和可复用的主题值。传 `visual:true` 可离线检查所有 HTML 画板。用 `page` 限定样式与视觉检查，结构校验仍覆盖全项目。传 `width`、`height` 仅改变本次真实布局视口，不保存设计改动。
+- 跨页对照随全项目 `visual:true`、预览和导出自动运行。指定 `crossPage:true` 或 CLI `validate --cross-page` 可以只看跨页差异，省略单页参数。按相同视口和变体分组，对比共享组件、h1、标有 data-meldiko-primary 的主操作、同类或同 ID 的表单控件的实际文字色、底色、字体、边框、圆角和间距。显式分组用 `data-meldiko-style`。隐藏、禁用或同页内样式不唯一的组不参与比较。参见[验收方法](../skills/meldiko/references/design-review.md)。
 - `preview_open` 和 `project_export` 自动执行视觉检查，含手工封面的 HTML 画板。复用缓存时会带上检查结果。总览的「设计规范」面板展示完整结果。API 的 `audit` 默认只给 5 条，`project_validate` 支持 `limit` 和 `offset` 翻页。首次渲染或 `refresh:true` 会运行画板脚本，仅对可信项目使用。
 - `audit.checked` 和 `skipped` 分别统计已检查的 HTML 和跳过的图片画板。`visual`、`consistency` 是视觉提示和样式建议数。用 `issues` 中的文件、行号、组件或选择器定位。可将其中的 `clip` 原样传给 `screenshot_capture`，沿用检查的视口，以 CSS 像素裁剪。默认保存为 `screenshots/<id>.clip.png`，保留整页截图。
 - `reference` 仅用于指定单张 HTML 画板的视觉校验。使用设计目录内与视口同尺寸的脱敏 PNG。RGB 任一通道相差超过 16 时计入差异，返回 `audit.comparison` 的像素数、百分比与差异包围框。仅在本机内存对比，命令不复制原图到预览。真实数据、字体和时间变化也会引起差异。

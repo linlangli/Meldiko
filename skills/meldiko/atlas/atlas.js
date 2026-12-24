@@ -1,13 +1,51 @@
 const $ = (id) => document.getElementById(id)
 const canvas = $('canvas')
-const ids = Object.keys(studies)
-let narrow = matchMedia('(max-width: 630px)').matches
-for (const [i, id] of ids.entries()) {
-  const link = document.createElement('a')
-  link.href = '#' + id
-  link.innerHTML = '<span>' + String(i + 1).padStart(2, '0') + '</span>' + studies[id].category
-  $('categories').append(link)
-  $('chooser').add(new Option(studies[id].category, id))
+const scenes = Object.keys(studies)
+const styles = looks.map((item) => item.id)
+const catalog = { ...studies, ...Object.fromEntries(looks.map((item) => [item.id, item])) }
+const ids = [...scenes, ...styles]
+let narrow =
+  new URLSearchParams(location.search).get('view') === 'mobile' || matchMedia('(max-width: 630px)').matches
+let mistake = false
+function showLesson(item) {
+  canvas.classList.toggle('mistake', mistake)
+  $('mistake').setAttribute('aria-pressed', String(mistake))
+  $('mistake').textContent = mistake ? '恢复样稿' : '查看反例'
+  $('lesson').textContent = mistake
+    ? item.mistake
+    : '切换同一界面的呈现方式，对照' + item.compare + '的变化。'
+}
+for (const [collection, label] of [
+  [scenes, '产品场景'],
+  [styles, '视觉风格'],
+]) {
+  const group = document.createElement('optgroup')
+  group.label = label
+  for (const id of collection) group.append(new Option(catalog[id].category, id))
+  $('chooser').append(group)
+}
+let active
+const last = new Map([
+  [scenes, scenes[0]],
+  [styles, styles[0]],
+])
+$('scenes').onclick = () => (location.hash = last.get(scenes))
+$('styles').onclick = () => (location.hash = last.get(styles))
+function list(id) {
+  const collection = styles.includes(id) ? styles : scenes
+  last.set(collection, id)
+  if (collection === active) return
+  active = collection
+  $('scenes').setAttribute('aria-pressed', String(active === scenes))
+  $('styles').setAttribute('aria-pressed', String(active === styles))
+  $('categories').replaceChildren()
+  for (const [i, key] of collection.entries()) {
+    const link = document.createElement('a')
+    link.href = '#' + key
+    link.innerHTML = '<span>' + String(i + 1).padStart(2, '0') + '</span>' + catalog[key].category
+    $('categories').append(link)
+  }
+  $('categories').scrollTop = 0
 }
 function fit() {
   const width = narrow ? 350 : 800,
@@ -24,7 +62,15 @@ function fit() {
 }
 function display() {
   const id = ids.find((k) => location.hash === '#' + k) ?? ids[0]
-  const item = studies[id]
+  const item = catalog[id]
+  list(id)
+  $('application').hidden = !item.transfer
+  $('transfer').textContent = item.transfer ? item.transfer + item.avoid : ''
+  showLesson(item)
+  $('mistake').onclick = () => {
+    mistake = !mistake
+    showLesson(item)
+  }
   $('chooser').value = id
   for (const link of $('categories').children) {
     if (link.hash === '#' + id) link.setAttribute('aria-current', 'page')
@@ -82,6 +128,9 @@ function display() {
     '标题 ' + title.replaceAll('"', '') + '　/　正文 ' + body.replaceAll('"', '') + '　/　行高 ' + leading
   $('fonts').append(info)
   canvas.replaceChildren($(id).content.cloneNode(true))
+  if (narrow)
+    for (const svg of canvas.querySelectorAll('[data-mobile-viewbox]'))
+      svg.setAttribute('viewBox', svg.dataset.mobileViewbox)
   fit()
 }
 $('wide').onclick = () => {
@@ -93,6 +142,9 @@ $('narrow').onclick = () => {
   display()
 }
 $('chooser').onchange = () => (location.hash = $('chooser').value)
-addEventListener('hashchange', display)
+addEventListener('hashchange', () => {
+  mistake = false
+  display()
+})
 new ResizeObserver(fit).observe($('stage'))
 display()

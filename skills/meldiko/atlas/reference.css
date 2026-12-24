@@ -1,0 +1,255 @@
+#analyze,
+.ref-action,
+#ref-other {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 14px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-weight: 550;
+}
+#analyze {
+  margin-left: auto;
+  flex: none;
+  color: #4839cd;
+  background: #eeecff;
+}
+#analyze:hover {
+  background: #e1ddff;
+}
+#reference-dialog {
+  border: 0;
+  border-radius: 18px;
+  color: inherit;
+  padding: 24px;
+  width: min(980px, 94vw);
+  max-height: 91svh;
+  box-shadow: 0 25px 90px #18203d38;
+}
+#reference-dialog::backdrop {
+  background: #10173369;
+}
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+.ref-heading,
+#ref-actions,
+.ref-key {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: center;
+}
+.ref-heading h2 {
+  font-size: 21px;
+  margin: 0 0 4px;
+}
+#reference-dialog p,
+.ref-key {
+  font-size: 13px;
+  color: #5d6476;
+  margin: 0;
+}
+#ref-close {
+  font: 26px/1.4 system-ui;
+  width: 38px;
+  flex: none;
+  background: #f2f2f6;
+  border-radius: 50%;
+  align-self: start;
+}
+#ref-drop {
+  margin-top: 18px;
+  border-radius: 12px;
+}
+#ref-drop.dragging {
+  outline: 3px solid #7b6bec;
+}
+#ref-empty {
+  padding: 68px 18px;
+  text-align: center;
+  background: #f7f7fc;
+  border: 2px dashed #cccfe3;
+  border-radius: 12px;
+}
+#ref-empty strong {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 17px;
+}
+#ref-browse {
+  margin-top: 20px;
+}
+.ref-action {
+  background: #5140d8;
+  color: white;
+}
+.ref-action:hover {
+  background: #4231bf;
+}
+#ref-data:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr);
+  gap: 24px;
+}
+#ref-view {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  background: #eff0f6;
+  border-radius: 10px;
+  padding: 18px 12px 12px;
+  gap: 14px;
+}
+#ref-frame {
+  position: relative;
+  width: min(100%, calc(52svh * var(--ratio)));
+  box-shadow: 0 3px 16px #1b202d1a;
+}
+#ref-image {
+  width: 100%;
+  display: block;
+  max-height: 55svh;
+}
+#ref-lines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#ref-lines i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-left: 1.5px dashed #ee4474;
+  filter: drop-shadow(0 0 1px white);
+}
+#ref-lines i.axis {
+  border-color: #1884ee;
+}
+#ref-lines i.edge {
+  inset: 0;
+  border: 1.5px solid #ee4474;
+}
+.ref-key {
+  width: 100%;
+  flex-wrap: wrap;
+}
+#ref-summary h3 {
+  font-size: 14px;
+  margin: 0 0 10px;
+}
+#ref-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#ref-colors button {
+  font:
+    12px/1.5 ui-monospace,
+    monospace;
+  text-align: left;
+  padding: 0;
+  min-width: 62px;
+}
+#ref-colors i {
+  display: block;
+  height: 30px;
+  border: 1px solid #1523441c;
+  border-radius: 6px;
+  margin-bottom: 4px;
+}
+#ref-colors span {
+  display: block;
+  color: #646979;
+  font: 12px/1.8 system-ui;
+}
+#ref-details {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 7px 16px;
+  margin: 16px 0;
+  font-size: 13px;
+}
+#ref-details dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  font-weight: 550;
+}
+#ref-details dt {
+  color: #5c6272;
+}
+#ref-advice {
+  border-top: 1px solid #e4e4ed;
+  padding-top: 8px;
+}
+#ref-advice p {
+  margin-top: 7px;
+}
+#ref-actions:not([hidden]) {
+  margin-top: 16px;
+  justify-content: flex-end;
+}
+#ref-other {
+  background: #f1f2f5;
+}
+#reference-dialog #ref-message:not(:empty) {
+  color: #4839cd;
+  margin-top: 10px;
+}
+#ref-copy-text {
+  width: 100%;
+  min-height: 86px;
+  margin-top: 10px;
+}
+@media (max-width: 1140px) {
+  #analyze {
+    margin-left: 5px;
+  }
+  #chooser {
+    min-width: 0;
+  }
+}
+@media (max-width: 760px) {
+  #ref-data:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  #ref-colors {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px;
+  }
+  #ref-colors button {
+    min-width: 0;
+    font-size: clamp(10px, 2.9vw, 12px);
+  }
+  #reference-dialog {
+    padding: 18px;
+  }
+  #ref-empty {
+    padding: 40px 16px;
+  }
+  #analyze {
+    font-size: 13px;
+    padding: 8px 9px;
+    margin-left: 0;
+  }
+  #analyze svg {
+    display: none;
+  }
+  #chooser {
+    width: 33%;
+    font-size: 13px;
+  }
+}
+@media (max-width: 385px) {
+  .top strong {
+    font-size: 17px;
+  }
+  #chooser {
+    flex: 1;
+  }
+}

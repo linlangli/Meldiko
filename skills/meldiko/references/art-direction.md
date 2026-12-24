@@ -4,13 +4,30 @@
 
 ## 一次只选一份参考
 
-`project_inspect` 传 `{"guide":"摄影作品集 手机 裁切","style":true}`，可在建稿前使用。取与任务最相近的一份。若没命中，用下列场景 ID 作为 guide 重试，或直接打开[离线参考页](../atlas/index.html)。无工具时也能在同目录 studies.cjs 中按 ID 取单条。需要看图的 MCP 客户端可加 `thumbnail:true`。普通查询不附带图片。
+`project_inspect` 传 `{"guide":"摄影作品集 手机 裁切","style":true}`，可在建稿前使用。取与任务最相近的一份。若没命中，用下列场景 ID 作为 guide 重试，或直接打开[离线参考页](../atlas/index.html)。无工具时也能在同目录 studies.cjs 中按 ID 取单条。需要看图的 MCP 客户端可加 `thumbnail:true`。查询带“手机”“窄屏”“移动端”或 mobile 时直接打开手机样稿。普通查询不附带图片。
+
+紧凑模式只取构图要点、对照位置和缺少的色板或字号示例。加 `page` 默认进入紧凑模式，未指定设备时参考该画板宽度。`reuse` 列出少量主题变量、组件、图片路径、动作和状态，均是待核对的候选。变量来自静态 `:root` 声明，实际视口、局部覆盖和暗色模式请看成稿。变量和素材不足时按需查 `system:true` 或 `asset`。
 
 | 侧重点 | 场景 ID |
 | --- | --- |
 | 操作与反馈 | workspace 会话、desktop 创作、utility 工具、booking 预约 |
 | 信息密度 | ledger 账单、admin 后台、social 社区、reading 长文 |
 | 构图与展示 | portfolio 作品集、brand 品牌、shop 商品 |
+| 比较与取舍 | insights 趋势图、pricing 订阅定价、settings 设置 |
+| 空间与步骤 | routes 路线、learning 课程 |
+
+产品场景和视觉风格可以组合。用 `{"guide":"记账 手机 瑞士网格","style":true,"compact":true}`。用 profile 和 brief 确定任务，用 style.transfer 借鉴视觉手段，核对 style.avoid 中的限制。例子里金额与小计共用一条右轴，日期与分类共用左轴。不要把展览海报的大字、编号和红色照搬到账单里。
+
+| 可单独检索的风格 | 适用的设计决定 |
+| --- | --- |
+| 瑞士网格 swiss、东方留白 inkwash | 信息起点与层级、主体轮廓与留白 |
+| 暗色终端 terminal、工程蓝图 blueprint | 同单位时间轴、视图与清单联动 |
+| 剪纸拼贴 cutout、静物画册 stilllife | 手作步骤与成品、静物比例和图注 |
+| 磨砂玻璃 glass、复古仪表 analog | 叠层文字对比、标尺与读数 |
+
+未指定风格时先用对应产品场景的样稿。离线页通过「视觉风格」切换，手机顶部下拉按组选择。无工具时用 looks.cjs 按 ID 取单条。用户给了界面参考图时，优先按[参考图分析](reference-image.md)处理。
+
+样稿的 compare 指出可观察的变化，mistake 描述反例和改法。选择「查看反例」可以在同一内容上切换。比如地图改为上下布局后，核对起点和终点是否仍然完整。按需加 `examples:true` 获取业务正反例和验收问题。
 
 1. 用用户自己的内容替换样稿中的主体。选一个能解释构图的决定，例如让到站时间与出发时间同一基线，或把标题移到照片外。说明哪项参考因当前素材、任务或设备不适用。不要把参考页的产品名、文案和数字带入业务稿。
 2. 色板中的 paper、ink、muted、accent、onAccent 对应底色、正文、辅助信息、强调色和强调底上的文字。先核对 `system:true` 中可复用的角色，缺失时再补。把识别色留给关键动作或当前状态，检查强调色上的字和暗色背景。

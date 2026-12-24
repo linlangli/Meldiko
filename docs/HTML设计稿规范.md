@@ -35,6 +35,7 @@ pocket/
 | `assets/icons/`、`assets/illustrations/`、`assets/images/`、`assets/fonts/` | 本地图标、插画、照片与字体，保留需要随附的许可。 |
 | `motions.json`、`assets/motions/<motion-id>.json` | 动效清单与 Lottie 源文件。 |
 | `assets/screens/<group-id>/`、`assets/states/<page-id>/` | 兼容已有图片画板及确实需要的差异图。 |
+| `sync/<page-id>.json` | 导入画板的同步基线，仅存相对入口与内容摘要。随设计稿维护，不进入离线包。 |
 | `screenshots/` | 按需生成的单页评审截图，独立于设计源码和离线包。 |
 | `dist/` | 可再生成的离线交付目录，入口为 `dist/index.html`。 |
 
@@ -302,6 +303,8 @@ npm run meldiko -- preview ./pocket --page all-bills
 5. **交付。** 保留可继续编辑的源码。导出器会整体替换上次生成的 `dist/`，不可在其中存放源文件。将整个目录复制到另一位置、断网并双击 `index.html` 复测，检查第三方许可是否齐全。向用户提供入口、变更范围、实际检查结果和未验证项。
 
 ### 视觉检查范围
+
+单页 `aesthetic` 可额外提示主按钮文案含糊（`action-copy`）、同组次操作与主按钮视觉权重接近（`action-weight`）、相邻主标题和说明难区分（`title-separation`）、可见占位文案（`placeholder-copy`）。主操作由 `primary`、当前状态的 retry 或 `data-meldiko-primary` 标记确定。只比较明确标出的主操作和相邻同组按钮，不要求所有页面必须有主按钮。这些提示独立于检查总数，核实例外后可在对应子树用 `data-meldiko-ignore` 指定规则名。
 
 总览右上角的「设计规范」按项目实际引用列出变量和组件，并将检查提示链接到代表画板。重复提示可以展开查看。新项目可调整 `tokens/theme.css` 中的起始变量。通过 import 新建的项目保留原有样式，不强加起始配色。缺少 main 时，导入会添加带 `data-meldiko-wrapper` 的源文件边界。保持这个边界的属性不变，渲染时会展开子节点，保留 `body > .app` 等原始选择器。
 

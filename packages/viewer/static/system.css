@@ -92,6 +92,7 @@
   user-select: text;
 }
 .spec-row {
+  overflow-wrap: anywhere;
   justify-content: space-between;
 }
 .spec-group summary {

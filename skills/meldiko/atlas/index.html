@@ -5,21 +5,89 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; img-src 'self' file:; style-src 'self' 'unsafe-inline'; script-src 'self'; base-uri 'none'"
+      content="default-src 'none'; img-src 'self' file: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; base-uri 'none'"
     />
     <title>Meldiko · 视觉参考</title>
     <link rel="icon" href="../assets/meldiko.svg" />
     <link rel="stylesheet" href="atlas.css" />
     <link rel="stylesheet" href="samples.css" />
+    <link rel="stylesheet" href="looks.css" />
+    <link rel="stylesheet" href="reference.css" />
   </head>
   <body>
     <header class="top">
       <img src="../assets/meldiko.svg" width="30" height="30" alt="" /><strong>Meldiko</strong
       ><span>视觉参考</span
       ><select aria-label="选择场景" id="chooser"></select>
+      <button id="analyze">
+        <svg
+          width="17"
+          height="17"
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          aria-hidden="true"
+        >
+          <rect x="2" y="2" width="16" height="16" rx="3" />
+          <circle cx="7" cy="7" r="1.5" />
+          <path d="m3 16 5-5 3 2 4-5 3 3" /></svg
+        >分析参考图
+      </button>
     </header>
+    <dialog id="reference-dialog" aria-labelledby="reference-title">
+      <div class="ref-heading">
+        <div>
+          <h2 id="reference-title">分析参考图</h2>
+          <p>本机处理，关闭后清除。像素测量结果仅供试排。</p>
+        </div>
+        <button id="ref-close" aria-label="关闭">×</button>
+      </div>
+      <input
+        id="ref-file"
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/avif,image/svg+xml"
+        hidden
+      />
+      <div id="ref-drop">
+        <div id="ref-empty">
+          <strong>拖入或粘贴一张界面截图</strong>
+          <p>推荐单屏原图，支持 PNG、JPEG、WebP、AVIF 和 SVG，最大 12 MB。</p>
+          <button class="ref-action" id="ref-browse">选择图片</button>
+        </div>
+        <div id="ref-data" hidden>
+          <div id="ref-view">
+            <div id="ref-frame">
+              <img id="ref-image" alt="本次选择的参考图" />
+              <div id="ref-lines" aria-hidden="true"></div>
+            </div>
+            <div class="ref-key">
+              <span id="ref-dimensions"></span
+              ><label><input type="checkbox" id="ref-guides" checked /> 显示辅助线</label>
+            </div>
+          </div>
+          <div id="ref-summary">
+            <h3>配色候选</h3>
+            <div id="ref-colors"></div>
+            <dl id="ref-details"></dl>
+            <div id="ref-advice"></div>
+          </div>
+        </div>
+      </div>
+      <p id="ref-message" role="status"></p>
+      <textarea hidden id="ref-copy-text" readonly aria-label="参考图分析摘要"></textarea>
+      <div id="ref-actions" hidden>
+        <button id="ref-other">换一张</button><button id="ref-copy" class="ref-action">复制给 Agent</button>
+      </div>
+    </dialog>
     <div class="layout">
-      <nav id="categories" aria-label="产品场景"></nav>
+      <nav aria-label="浏览样稿">
+        <div class="switch" id="collection">
+          <button id="scenes" aria-pressed="true">产品场景</button
+          ><button id="styles" aria-pressed="false">视觉风格</button>
+        </div>
+        <div id="categories"></div>
+      </nav>
       <main>
         <div class="heading">
           <h1 id="name"></h1>
@@ -32,6 +100,14 @@
           <div id="sizer"><div id="canvas" inert></div></div>
         </div>
         <div class="legend"><span id="credit"></span><span id="dimensions"></span></div>
+        <div class="lesson">
+          <button id="mistake" aria-pressed="false">查看反例</button>
+          <p id="lesson" aria-live="polite"></p>
+        </div>
+        <section id="application" hidden>
+          <h2>借鉴与取舍</h2>
+          <p id="transfer"></p>
+        </section>
         <div class="notes">
           <div>
             <h2>阅读顺序</h2>
@@ -288,7 +364,480 @@
         </div>
       </div>
     </template>
+    <template id="insights">
+      <div class="tide">
+        <div class="row">
+          <b
+            ><svg viewBox="0 0 36 20" width="33" aria-hidden="true">
+              <path
+                d="M1 6 Q5 1 10 6T19 6T28 6T37 6 M1 14 Q5 9 10 14T19 14T28 14T37 14"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.4"
+              />
+            </svg>
+            潮间 · 岬角站</b
+          ><small>8 月 23 日　⌄</small>
+        </div>
+        <div class="row tide-total">
+          <div>
+            <small>当日最高潮位</small>
+            <h3>2.80 <span>m</span></h3>
+          </div>
+          <b>14:00 <small>达到峰值</small></b>
+        </div>
+        <div class="tide-plot">
+          <div class="tide-axis"><small>3 m</small><small>2</small><small>1</small><small>0</small></div>
+          <svg
+            viewBox="0 0 720 180"
+            preserveAspectRatio="none"
+            role="img"
+            aria-label="潮位在 14 时达到最高 2.8 米"
+          >
+            <defs>
+              <linearGradient id="sea" x2="0" y2="100%">
+                <stop stop-color="currentColor" stop-opacity=".32" />
+                <stop offset="1" stop-color="currentColor" stop-opacity="0" />
+              </linearGradient>
+            </defs>
+            <g stroke="currentColor" fill="none" class="tide-grid">
+              <path d="M0 0H720 M0 60H720 M0 120H720 M0 180H720" />
+              <path d="M180 0V180 M360 0V180 M540 0V180" />
+            </g>
+            <path d="M0 90H720" class="tide-ref" stroke-dasharray="6 6" />
+            <path d="M420 12V180" stroke="currentColor" stroke-dasharray="3 5" opacity=".68" />
+            <path
+              d="M0 73Q40 32 86 39C165 51 171 151 241 151S334 12 420 12S536 138 605 138Q670 135 720 70V180H0Z"
+              fill="url(#sea)"
+            />
+            <path
+              d="M0 73Q40 32 86 39C165 51 171 151 241 151S334 12 420 12S536 138 605 138Q670 135 720 70"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="3"
+              vector-effect="non-scaling-stroke"
+            />
+          </svg>
+          <i></i>
+          <div class="row tide-times">
+            <small>00</small><small>06</small><small>12</small><small>18</small><small>24 时</small>
+          </div>
+        </div>
+        <div class="tide-key"><span>潮位</span><span>参考水位 1.5 m</span><small>模拟数据</small></div>
+      </div>
+    </template>
+    <template id="routes">
+      <div class="walk">
+        <div class="walk-map">
+          <svg
+            viewBox="0 0 430 480"
+            data-mobile-viewbox="-90 15 610 427"
+            preserveAspectRatio="xMidYMid slice"
+            role="img"
+            aria-label="由车站经南桥步行到白鹭公园的路线示意"
+          >
+            <defs>
+              <pattern
+                id="blocks"
+                width="87"
+                height="64"
+                patternTransform="rotate(-17)"
+                patternUnits="userSpaceOnUse"
+              >
+                <path fill="#e4e3d9" d="M3 4h48v57H3zM57 4h27v22H57zM57 32h27v29H57z" />
+                <path fill="#d8d8cb" d="M10 12h22v5H16v18h-6zM65 39h13v15H65z" />
+              </pattern>
+            </defs>
+            <rect x="-110" width="670" height="480" fill="#f9f7ee" />
+            <rect x="-110" width="670" height="480" fill="url(#blocks)" />
+            <path fill="#bddab3" d="M222 0h320v141L307 196l-40-53 12-29zM-100 356L44 313 93 480H-100z" />
+            <path
+              d="M-110 110C90 45 64 219 147 237S307 198 336 292S364 370 550 324"
+              stroke="#98cfdd"
+              stroke-width="44"
+              fill="none"
+            />
+            <g fill="none" stroke="#fff" stroke-width="12">
+              <path
+                d="M-110 438L196 345 88-10M166-8L258 293 545 207M-110 217L545 16M340-5L250 115M247 440L545 348"
+              />
+            </g>
+            <g fill="none" stroke="#e7bc85" stroke-width="4">
+              <path d="M-110 438L196 345 88-10M-110 217L545 16" />
+            </g>
+            <g class="walk-path" stroke-linejoin="round" fill="none">
+              <path stroke="white" stroke-width="13" d="M93 376l103-31-63-203L309 88" />
+              <path stroke="currentColor" stroke-width="7" d="M93 376l103-31-63-203L309 88" />
+            </g>
+            <circle cx="93" cy="376" r="22" opacity=".16" fill="currentColor" />
+            <circle cx="93" cy="376" r="10" fill="currentColor" stroke="#fff" stroke-width="4" />
+            <path
+              d="M309 91q-18-19-18-28a18 18 0 1 1 36 0q0 9-18 28"
+              fill="#c03d24"
+              stroke="white"
+              stroke-width="2"
+            />
+            <circle cx="309" cy="63" r="6" fill="#fff" />
+            <g
+              font-weight="600"
+              font-size="16"
+              fill="#344d48"
+              stroke="#f8f9f3"
+              stroke-width="4"
+              paint-order="stroke"
+            >
+              <text x="280" y="132">白鹭公园</text>
+              <text x="87" y="252">南桥</text>
+              <text x="77" y="410">车站</text>
+            </g>
+          </svg>
+        </div>
+        <div class="walk-summary">
+          <div class="row"><small>步行路线</small><small>1.2 km</small></div>
+          <h3>16 分钟</h3>
+          <div class="walk-stop">车站 <small>东出口</small></div>
+          <div class="walk-stop">直行经南桥 <small>580 m</small></div>
+          <div class="walk-stop">白鹭公园 <small>西门</small></div>
+          <b class="cta">开始步行　↗</b>
+        </div>
+      </div>
+    </template>
+    <template id="learning">
+      <div class="fold">
+        <div class="row"><b class="wordmark">纸上工坊</b><small>入门练习　 /　小狐狸</small></div>
+        <div class="fold-body">
+          <svg viewBox="0 0 340 280" role="img" aria-label="折纸狐狸，虚线标记两侧耳根的折线">
+            <path fill="#e4cca8" opacity=".46" d="M37 101L170 270 303 101 263 60H77Z" />
+            <path fill="#da5924" d="M24 24L132 86H208L316 24 286 149 170 255 54 149Z" />
+            <path fill="#ffad58" d="M24 24L123 93 54 149ZM316 24L217 93 286 149Z" />
+            <path fill="#904423" d="M47 57L105 95 62 126ZM293 57L235 95 278 126Z" />
+            <path fill="#f58335" d="M54 149L128 76H212L286 149 170 255Z" />
+            <path fill="#e56926" d="M170 76H212L286 149 170 255Z" />
+            <path fill="#fff4d8" d="M54 149L125 173 170 255ZM286 149L215 173 170 255Z" />
+            <path
+              fill="#352a23"
+              d="M151 224H189L170 244ZM105 144L129 150 116 156ZM235 144L211 150 224 156Z"
+            />
+            <g class="fold-marks" stroke="#3a291f" stroke-width="2.5" fill="none">
+              <path stroke-dasharray="6 5" d="M54 149L128 76M286 149L212 76" />
+              <path d="M20 151Q-5 110 19 76M7 80L19 75 22 89M320 151Q345 110 321 76M333 80L321 75 318 89" />
+            </g>
+          </svg>
+          <div class="fold-copy">
+            <small>第 03 步　 /　共 05 步</small>
+            <h3>折出尖耳朵</h3>
+            <p>沿两侧虚线向上翻折。让两只耳朵的尖端一样高，再压实折痕。</p>
+            <div class="row"><span>← 上一步</span><b class="cta">下一步 →</b></div>
+          </div>
+        </div>
+        <div class="fold-progress"></div>
+      </div>
+    </template>
+    <template id="pricing">
+      <div class="plans">
+        <div class="row"><b>方盒工作室</b><small>账户　 /　 订阅</small></div>
+        <h3>选择工作室方案</h3>
+        <div class="plan-grid">
+          <small>按月计费</small><b>个人版</b><b>协作版</b> <span>月费</span><strong>¥ 0</strong
+          ><strong>¥ 48</strong> <span>成员</span><span>1 人</span><span>最多 5 人</span> <span>项目</span
+          ><span>3 个</span><span>不限数量</span> <span>历史记录</span><span>7 天</span><span>90 天</span>
+          <span></span><b class="current-tier">当前方案</b><b class="cta">升级协作版</b>
+        </div>
+        <small>协作版每月自动续费 ¥48，可在下次续费前取消。</small>
+      </div>
+    </template>
+    <template id="settings">
+      <div class="prefs">
+        <div class="prefs-nav">
+          <b>工作区设置</b>
+          <p>个人资料</p>
+          <p>外观</p>
+          <p>通知偏好</p>
+          <p>设备管理</p>
+        </div>
+        <div class="prefs-panel">
+          <small>设置　 /　 仅对本机生效</small>
+          <h3>通知偏好</h3>
+          <div class="row">
+            <div><b>提到我的消息</b><small>包括群组和评论中的 @ 提醒</small></div>
+            <i class="enabled"></i>
+          </div>
+          <div class="row">
+            <div><b>每日摘要</b><small>每天早晨汇总未读消息</small></div>
+            <i></i>
+          </div>
+          <div class="row">
+            <div><b>免打扰</b><small>紧急来电仍会响铃</small></div>
+            <i class="enabled"></i>
+          </div>
+          <div class="row"><span>静音时段</span><b>22:00 – 次日 08:00　›</b></div>
+        </div>
+      </div>
+    </template>
+    <template id="swiss">
+      <div class="press">
+        <div class="row"><b>◩　活字印刷社</b><small>南仓 · 2 号楼　　展览与工作坊</small></div>
+        <div class="press-poster">
+          <h3>Type<br />Forum<span>.</span></h3>
+          <div class="press-mark"><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="press-time"><b>11 / 08</b><b>版面实验室　秋季开放日</b></div>
+        <div class="press-time"><small>10:30</small><span>从铅字到纸面　印刷示范</span></div>
+        <div class="press-time"><small>14:00</small><span>网格里的中文　设计对谈</span></div>
+        <div class="press-time"><small>16:30</small><span>带走一张海报　手工排印</span></div>
+      </div>
+    </template>
+    <template id="inkwash">
+      <div class="mist">
+        <svg viewBox="0 0 800 480" preserveAspectRatio="none" role="img" aria-label="层层山谷和雾中的远日">
+          <defs>
+            <linearGradient id="fog" x2="0" y2="1">
+              <stop stop-color="#82a199" />
+              <stop offset="1" stop-color="#f6f3e9" />
+            </linearGradient>
+            <linearGradient id="forest" x2=".2" y2="1">
+              <stop stop-color="#416e65" />
+              <stop offset="1" stop-color="#c7d3c8" />
+            </linearGradient>
+          </defs>
+          <circle cx="569" cy="145" r="41" fill="#c67052" />
+          <path
+            fill="url(#fog)"
+            d="M190 300L292 254 332 240 359 212 366 217 404 180 447 213 473 198 522 134 591 197 627 181 684 128 750 165 800 120V385H190Z"
+          />
+          <path
+            fill="url(#fog)"
+            d="M277 360L363 282 437 252 458 217 480 225 547 183 587 207 614 189 665 215 729 144 800 182V411H277Z"
+          />
+          <path
+            fill="url(#forest)"
+            d="M337 415L394 359 467 310 496 302 562 251 593 239 630 194 659 231 673 188 722 143 758 164 800 100V425Z"
+          />
+          <path
+            fill="#356155"
+            d="M350 480L400 420 449 401 500 389 565 340 611 329 637 301 692 278 752 210 800 190V480Z"
+          />
+          <path fill="#1d403a" d="M455 480L572 425 630 392 673 339 722 326 752 285 800 263V480Z" />
+          <g stroke="#354c44" fill="none" stroke-width="1.7">
+            <path d="M421 91q9 1 14 6q1-6 12-11M461 110q6 0 12 5q1-5 8-8" />
+          </g>
+        </svg>
+        <div class="row">
+          <b>岚　间　<i>茶</i></b
+          ><small>山房茶会　　春 / 叁</small>
+        </div>
+        <div class="mist-title">
+          <small>谷雨前后　　　山野一席</small>
+          <h3>春山试茶</h3>
+          <p>一炉松火，两盏新茶。<br />从炒青到初泡，听制茶人谈春采。</p>
+        </div>
+        <div class="mist-book"><b>四月二十日　午后两点</b><span class="cta">预约茶席　↗</span></div>
+      </div>
+    </template>
+    <template id="terminal">
+      <div class="pipeline">
+        <div class="row">
+          <b><i>›_</i>　forge / web</b><small>main　·　8a1fb03</small>
+        </div>
+        <div class="row pipe-label">
+          <div>
+            <small>部署至预览环境</small>
+            <h3>Build #408</h3>
+          </div>
+          <b>●　运行中</b>
+        </div>
+        <div class="pipe-grid">
+          <div>
+            <small>阶段</small>
+            <div class="row">
+              <small>0s</small><small>10s</small><small>20s</small><small>30s</small><small>40s</small>
+            </div>
+            <small>耗时</small>
+          </div>
+          <div>
+            <span>✓　检出</span>
+            <div><i style="--start: 0%; --len: 10%"></i></div>
+            <b>04s</b>
+          </div>
+          <div>
+            <span>✓　安装依赖</span>
+            <div><i style="--start: 10%; --len: 32.5%"></i></div>
+            <b>13s</b>
+          </div>
+          <div>
+            <span>✓　类型检查</span>
+            <div><i style="--start: 42.5%; --len: 15%"></i></div>
+            <b>06s</b>
+          </div>
+          <div>
+            <span>◉　构建</span>
+            <div><i style="--start: 57.5%; --len: 27.5%"></i></div>
+            <b>11s</b>
+          </div>
+        </div>
+        <div class="row pipe-foot"><code>$　build --mode preview</code><small>查看日志 ↗</small></div>
+      </div>
+    </template>
+    <template id="cutout">
+      <div class="paperclub">
+        <div class="row"><b>✿　小小造物所</b><small>动手课　04 / 12</small></div>
+        <div class="paper-hero">
+          <div>
+            <b>折纸入门　·　第一课</b>
+            <h3>折一只<br />会飞的鸟！</h3>
+          </div>
+          <svg viewBox="0 0 400 340" role="img" aria-label="由三角纸片拼出的橙色飞鸟">
+            <circle fill="#f7ce48" cx="211" cy="167" r="134" />
+            <path fill="#5739ae" d="M155 171L355 37 269 205z" />
+            <path fill="#29253e" d="M18 137L121 93 113 156z" />
+            <path fill="#f86234" d="M74 128L165 83 220 171 393 203 191 264 90 192Z" />
+            <path fill="#ba3f24" d="M90 192L215 181 191 264zM228 202L393 203 298 241Z" />
+            <path fill="#faf7f4" d="M174 198L204 10 291 159Z" />
+            <path fill="#7653c4" d="M174 198L204 10 242 141Z" />
+            <circle fill="#272638" cx="116" cy="139" r="9" />
+            <path
+              stroke="#29253e"
+              stroke-width="6"
+              fill="none"
+              d="M199 274L159 310 138 302M239 261L221 313 201 322M43 60l28 33m3-56 12 39m-64 9 36 19"
+            />
+          </svg>
+        </div>
+        <div class="row paper-bottom"><span>一张方纸　/　约 8 分钟</span><b class="cta">开始折纸　→</b></div>
+      </div>
+    </template>
+    <template id="stilllife">
+      <div class="ceramic">
+        <div class="vessel">
+          <svg viewBox="0 0 416 480" role="img" aria-label="暖色背景上的长颈棕釉陶瓶">
+            <defs>
+              <linearGradient id="glaze">
+                <stop stop-color="#542d25" />
+                <stop offset=".07" stop-color="#985544" />
+                <stop offset=".2" stop-color="#c77b5c" />
+                <stop offset=".33" stop-color="#af6247" />
+                <stop offset=".74" stop-color="#59291e" />
+                <stop offset=".94" stop-color="#381d19" />
+                <stop offset="1" stop-color="#612e24" />
+              </linearGradient>
+              <linearGradient id="base-light" x2=".2" y2="1">
+                <stop stop-color="#fff3df" stop-opacity=".16" />
+                <stop offset=".53" stop-color="#ffcb92" stop-opacity="0" />
+                <stop offset="1" stop-color="#220a08" stop-opacity=".56" />
+              </linearGradient>
+              <radialGradient id="cast">
+                <stop stop-color="#331510" stop-opacity=".75" />
+                <stop offset="1" stop-color="#3d2417" stop-opacity="0" />
+              </radialGradient>
+              <path
+                id="pot"
+                d="M177 68H239V154C239 191 317 190 319 273Q320 339 268 382V391Q213 402 148 391V382Q97 339 97 273C99 190 177 191 177 154Z"
+              />
+            </defs>
+            <ellipse cx="262" cy="395" rx="174" ry="26" fill="url(#cast)" />
+            <use href="#pot" fill="url(#glaze)" />
+            <use href="#pot" fill="url(#base-light)" />
+            <ellipse cx="208" cy="68" rx="31" ry="5" stroke="#dda385" stroke-width="2" fill="#341317" />
+            <path
+              d="M104 240Q207 267 312 240M102 250Q208 278 314 250M100 260Q207 287 316 260"
+              fill="none"
+              stroke="#ffd1a7"
+              stroke-opacity=".35"
+              stroke-width="1.5"
+            />
+          </svg>
+        </div>
+        <div class="ceramic-meta">
+          <div class="row"><b>素 形　/　SU</b><small>02 — 16</small></div>
+          <div>
+            <small>器物志　　　秋季系列</small>
+            <h3>Umber</h3>
+            <strong>赭　·　长颈瓶</strong>
+          </div>
+          <div class="row"><small>陶土　/　高 24 cm</small><b>下一件　→</b></div>
+        </div>
+      </div>
+    </template>
+    <template id="blueprint">
+      <div class="manual">
+        <div class="row"><b>◈　FIELD NOTES</b><small>图录　03 / 08　　结构示意</small></div>
+        <div class="manual-figure">
+          <svg viewBox="0 0 400 330" role="img" aria-label="台灯灯罩、支架和底座，黄色标出灯罩">
+            <g stroke="#d1e7ff" stroke-width="1.5" fill="none">
+              <path stroke-dasharray="5 6" d="M185 10V322M70 282H321" />
+              <ellipse cx="185" cy="281" rx="77" ry="22" />
+              <path d="M108 281v10a77 22 0 0 0 154 0v-10M180 170V254Q185 259 190 254V170" />
+              <ellipse cx="185" cy="170" rx="5" ry="2" />
+              <path
+                stroke="var(--accent)"
+                stroke-width="2.8"
+                fill="#e9b542"
+                fill-opacity=".12"
+                d="M140 52a45 14 0 0 1 90 0L279 112a94 27 0 0 1-188 0Z"
+              />
+              <path
+                stroke="var(--accent)"
+                stroke-width="2"
+                d="M140 52a45 14 0 0 0 90 0M91 112a94 27 0 0 1 188 0"
+              />
+              <path stroke="var(--accent)" d="M253 86l30-30H332" />
+              <path d="M190 207l44-28h98M130 282l-48-50H55" />
+            </g>
+            <g fill="#fff" font-size="15" font-family="monospace">
+              <text x="341" y="61" fill="var(--accent)">01</text>
+              <text x="341" y="184">02</text>
+              <text x="25" y="237">03</text>
+            </g>
+          </svg>
+          <div>
+            <h3>阅读灯 L–02</h3>
+            <div class="manual-part"><b>01</b>弧面灯罩<span>←</span></div>
+            <div class="manual-part"><b>02</b>灯架</div>
+            <div class="manual-part"><b>03</b>底座</div>
+          </div>
+        </div>
+      </div>
+    </template>
+    <template id="glass">
+      <div class="bay">
+        <div class="row"><b>◎　南湾 · 港口</b><small>周六　17:20</small></div>
+        <h3>23°</h3>
+        <b>晴间多云　/　西南风</b>
+        <div class="bay-panel">
+          <div class="row"><b>逐小时预报</b><small>18:42 日落</small></div>
+          <div class="bay-hours">
+            <div><small>现在</small>☀<b>23°</b></div>
+            <div><small>18 时</small>☀<b>22°</b></div>
+            <div><small>19 时</small>◒<b>20°</b></div>
+            <div><small>20 时</small>☽<b>19°</b></div>
+            <div><small>21 时</small>☽<b>18°</b></div>
+            <div><small>22 时</small>☽<b>17°</b></div>
+          </div>
+        </div>
+      </div>
+    </template>
+    <template id="analog">
+      <div class="tuner">
+        <div class="row"><b>◍　山谷电台　 /　 VALLEY</b><small>FM　STEREO</small></div>
+        <div class="dial">
+          <div class="row">
+            <h3>96.0<small>MHz</small></h3>
+            <b>●　已调谐</b>
+          </div>
+          <div class="ticks">
+            <div class="row"><b>88</b><b>92</b><b>96</b><b>100</b><b>104</b></div>
+          </div>
+        </div>
+        <div class="row presets">
+          <b>当前频道</b><b>城市漫步</b><span>FM 96.0</span><small>下一台　→</small>
+        </div>
+        <div class="grille"></div>
+      </div>
+    </template>
     <script src="studies.cjs"></script>
+    <script src="looks.cjs"></script>
     <script src="atlas.js"></script>
+    <script src="reference.cjs"></script>
+    <script src="reference.js"></script>
   </body>
 </html>

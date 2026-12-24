@@ -22,7 +22,7 @@ export const patches = z
 export type Patches = z.infer<typeof patches>
 
 // Match in the source, never in an executing browser or expanded component tree.
-function locate(source: string, selector: string, fragment: boolean) {
+export function locate(source: string, selector: string, fragment: boolean) {
   const options = { sourceCodeLocationInfo: true }
   const root = fragment ? parseFragment(source, options) : parse(source, options)
   const hits: DOM.Element[] = []

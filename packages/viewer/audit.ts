@@ -283,6 +283,7 @@ export function auditSummary(
   return {
     ...(visual && { checked, skipped, visual: visual.length }),
     consistency: consistency.length,
+    ...(visual && { crossPage: consistency.filter((i) => i.rule === 'cross-page').length }),
     total: all.length,
     issues: all.slice(offset, offset + limit),
     ...(all.length > offset + limit && { next: offset + limit }),

@@ -43,7 +43,7 @@ type Edit = {
   revision?: string
   flow?: Partial<Flow>
 }
-type Change = { file: string; text: string | Buffer; create?: boolean; revision?: string }
+type Change = { file: string; text: string | Buffer; create?: boolean; revision?: string; expected?: Buffer }
 const json = (obj: unknown) => JSON.stringify(obj, null, 2) + '\n'
 const exists = (file: string) => lstatSync(file, { throwIfNoEntry: false })
 
@@ -63,13 +63,18 @@ function assetChanges(root: string, assets?: Map<string, Buffer>): Change[] {
 // Use real files for everything else, without copying large projects or rewriting unrelated files.
 export function publish(root: string, changes: Change[]) {
   const draft = new ProjectFiles(root)
-  const pending = changes.map(({ file, text, create, revision: expected }) => {
+  const pending = changes.map(({ file, text, create, revision: expectedRevision, expected }) => {
     const path = outputPath(draft.root, file)
     check(!draft.sources.has(file), file, '写入路径重复')
     if (create) check(!exists(path), file, '文件已存在，未覆盖')
     const original = create ? undefined : draft.read(file)
-    if (expected)
-      check(original && revision(original.toString()) === expected, file, '源码版本已变化，请重新定位元素')
+    if (expected) check(original?.equals(expected), file, '文件已改变，请重新检查差异')
+    if (expectedRevision)
+      check(
+        original && revision(original.toString()) === expectedRevision,
+        file,
+        '源码版本已变化，请重新定位元素',
+      )
     const bytes = Buffer.from(text)
     draft.sources.set(file, bytes)
     return { file, path, original, bytes }

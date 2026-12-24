@@ -16,7 +16,7 @@ node "<插件根目录>/packages/cli/meldiko.mjs" import ./meldiko --root ./web 
 node "<插件根目录>/packages/cli/meldiko.mjs" import ./meldiko --root ./web --from products/detail.html --id detail --name 商品详情 --json
 ```
 
-- `--root` 指向本地站点根目录，`--from` 相对它解析。站点绝对路径从该根解析。工具补齐 main 和 data-page，在 `assets/imported/` 保存引用的本地 CSS、字体、图片与媒体。同路径同内容复用，同名不同内容停止。首次自动初始化，已有项目仅新增，重复 ID 不覆盖。
+- `--root` 指向本地站点根目录，`--from` 相对它解析。站点绝对路径从该根解析。工具补齐 main 和 data-page，在 `assets/imported/` 保存引用的本地 CSS、字体、图片与媒体。同路径同内容复用，同名不同内容停止。首次自动初始化，已有项目仅新增，重复 ID 不覆盖。导入同时记录了一份同步基线。已有画板需要跟进业务更新时，按[差异与同步](sync.md)预检。
 - 导入只取静态内容。检查返回的 removed、缺失资源和布局差异。脚本和内联事件不会迁入，链接待绑定，响应式图片优先使用 src。遇到远程资源、构建路径或复杂模板时，在临时副本中改用已有本地资源与实际渲染的图片。保留必要的资源许可。不要修改原业务文件来适配导入。
 
 ## 只有框架组件或原生界面
