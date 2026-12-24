@@ -1,12 +1,13 @@
 const { project, flows, motions, covers } = design
 const $ = (id) => document.getElementById(id)
-const { width, height } = project.viewport
+let { width, height } = project.viewport
 const byId = new Map(project.pages.map((p) => [p.id, p]))
 const legacy = new Map(project.pages.filter((p) => p.number).map((p) => [String(p.number), p]))
 const sections = new Map()
 const labels = new Map()
 const order = []
 const sessions = new Map()
+const memory = new Map()
 const bar = $('bar'),
   gallery = $('gallery'),
   detail = $('detail'),
@@ -70,10 +71,18 @@ function buildGallery() {
     $('categories').append(nav)
     sections.set(section.id, { node, nav })
     const count = section.groups.reduce((n, g) => n + g.pages.length, 0)
+    const sizes = new Set(
+      section.groups
+        .flatMap((g) => g.pages)
+        .map((id) => {
+          const size = byId.get(id).viewport ?? project.viewport
+          return size.width + ' × ' + size.height
+        }),
+    )
     head.append(
       el('h2', section.name),
       el('small', count + ' 张画板'),
-      el('small', width + ' × ' + height, 'dimensions'),
+      el('small', sizes.size === 1 ? [...sizes][0] : '多种尺寸', 'dimensions'),
     )
     const tabs = el('nav', undefined, 'tabs')
     if (section.groups.length > 1) head.append(tabs)
@@ -84,7 +93,17 @@ function buildGallery() {
       const grid = el('div', undefined, 'grid')
       grid.setAttribute('role', 'group')
       grid.setAttribute('aria-label', group.name)
-      grid.style.setProperty('--columns', width > height ? 2 : group.pages.length <= 3 ? 3 : 4)
+      grid.style.setProperty(
+        '--columns',
+        group.pages.some((id) => {
+          const size = byId.get(id).viewport ?? project.viewport
+          return size.width > size.height
+        })
+          ? 2
+          : group.pages.length <= 3
+            ? 3
+            : 4,
+      )
       sections.set(group.id, { node: grid, head, nav, tab })
       for (const id of group.pages) {
         const page = byId.get(id)
@@ -97,8 +116,11 @@ function buildGallery() {
         const img = el('img')
         img.src = covers[id].split('/').map(encodeURIComponent).join('/')
         img.alt = ''
-        img.width = width
-        img.height = height
+        const size = page.viewport ?? project.viewport
+        img.width = size.width
+        img.height = size.height
+        card.style.setProperty('--card-width', Math.max(size.width, 320) + 'px')
+        card.style.setProperty('--corners', preview.corners(size.width, size.height))
         if (order.length > 4) {
           img.loading = 'lazy'
           img.decoding = 'async'
@@ -145,21 +167,7 @@ function jump(node, head, smooth = false) {
   highlight()
 }
 
-function resize() {
-  if (!active) return
-  const stage = $('stage').getBoundingClientRect()
-  const ratio = Math.min(stage.width / width, stage.height / height, 1)
-  board.style.transform = 'translate(-50%, -50%) scale(' + ratio + ')'
-}
-const layout = document.documentElement.style
-layout.setProperty('--board-width', width + 'px')
-layout.setProperty('--board-height', height + 'px')
-layout.setProperty('--ratio', width / height)
-layout.setProperty('--card-width', Math.max(width, 320) + 'px')
-layout.setProperty('--corners', height / width > 1.5 ? '7% / ' + (7 * width) / height + '%' : '12px')
-board.style.width = width + 'px'
-board.style.height = height + 'px'
-new ResizeObserver(resize).observe($('stage'))
+const preview = setupPreview()
 let scheduled = false
 addEventListener(
   'scroll',
@@ -185,33 +193,45 @@ function visit(hash, replace = false, params) {
   if (params) sessions.set(state.key, { params })
   render(true)
 }
-function route(action, params) {
+function route(action, params = {}) {
+  for (const name of action.save ?? []) {
+    if (Object.hasOwn(params, name) && typeof params[name] === 'string') memory.set(name, params[name])
+  }
+  if (action.action === 'state') {
+    current.params = { ...current.params, ...params }
+    preview.select(action.target)
+    return
+  }
   if (action.action === 'back' && history.state?.from) {
     history.back()
     return
   }
   const target =
-    pageLink(action.target) + (action.detail ? '~' + action.detail + '~' + (active.number ?? active.id) : '')
+    preview.anchor(byId.get(action.target), action.state) +
+    (action.detail ? '~' + action.detail + '~' + (active.number ?? active.id) : '')
   visit(target, action.action === 'back', action.action === 'go' ? params : undefined)
 }
 function handleKey(key) {
   if (!active) return
   if (picking && key === 'Escape') return setPicking(false)
+  if (key === 'Escape' && !$('end-fullscreen').hidden) return preview.exit()
   if (key === 'Escape') visit('all')
   if (key === 'ArrowLeft') $('prev').click()
   if (key === 'ArrowRight') $('next').click()
 }
-function sendFrame(restore = false) {
-  frame?.contentWindow?.postMessage(
-    {
-      meldiko: 'init',
-      hints: hints.checked,
-      picking,
-      state: restore ? current.frame : null,
-      params: restore ? current.params : null,
-    },
-    '*',
-  )
+function sendFrame(restore = false, mirrorOnly = false) {
+  if (!frame) return
+  const shared = {}
+  for (const name of flows[active.id].reads ?? []) if (memory.has(name)) shared[name] = memory.get(name)
+  const message = {
+    meldiko: 'init',
+    hints: hints.checked,
+    view: preview.view,
+    params: { ...current.params, ...shared },
+  }
+  if (!mirrorOnly)
+    frame.contentWindow?.postMessage({ ...message, picking, state: restore ? current.frame : null }, '*')
+  preview.mirror?.postMessage({ ...message, state: current.frame }, '*')
 }
 function setPicking(enabled) {
   picking = enabled
@@ -241,6 +261,7 @@ function showReference(index) {
     project: project.id,
     page: active.id,
     ...ref,
+    ...(preview.view && { state: preview.view }),
     viewport: [width, height],
   })
   $('copy-status').textContent = '复制后粘贴给 Agent，并说明希望怎样修改。'
@@ -264,12 +285,17 @@ $('copy').onclick = async () => {
   }
 }
 addEventListener('message', (event) => {
+  if (frame && preview.mirror && event.source === preview.mirror && event.data?.meldiko === 'ready')
+    return sendFrame(false, true)
   if (!frame || event.source !== frame.contentWindow) return
   const { meldiko, value } = event.data ?? {}
   if (meldiko === 'ready') sendFrame(true)
   if (meldiko === 'pick') showReference(value)
   if (meldiko === 'key') handleKey(value)
-  if (meldiko === 'state') current.frame = value
+  if (meldiko === 'state') {
+    current.frame = value
+    if (preview.mirror) sendFrame(false, true)
+  }
   if (meldiko === 'action' && !picking && !locationDialog.open) {
     const trigger = flows[active.id].triggers.find((t) => t.element === value)
     if (trigger) route(trigger, event.data.params)
@@ -310,7 +336,7 @@ function showPage(page, key, from) {
     renderImage(page, flow, board, current, key, from)
   }
   hints.onchange()
-  resize()
+  preview.resize()
   scrollTo(0, 0)
 }
 
@@ -319,7 +345,8 @@ function render(fresh = false) {
   const state = history.state
   if (!sessions.has(state.key)) sessions.set(state.key, {})
   current = sessions.get(state.key)
-  const [hash, key, from] = location.hash.slice(1).split('~')
+  const [path, options] = location.hash.slice(1).split('?')
+  const [hash, key, from] = path.split('~')
   const previous = active
   active = hash.startsWith('page-') ? byId.get(hash.slice(5)) : legacy.get(String(Number(hash)))
   frame = null
@@ -329,7 +356,7 @@ function render(fresh = false) {
   $('review').hidden = active?.kind !== 'html'
   board.replaceChildren()
   detail.hidden = !active
-  document.body.classList.toggle('wide-detail', Boolean(active) && width > 710)
+  preview.open(new URLSearchParams(options))
   gallery.hidden = Boolean(active)
   $('find').hidden = Boolean(active)
   $('standards').hidden = Boolean(active)

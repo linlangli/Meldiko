@@ -1,3 +1,4 @@
+import { bindParameters } from './parameters.ts'
 import { randomUUID } from 'node:crypto'
 import { posix } from 'node:path'
 import { parse, parseFragment, serialize, type DefaultTreeAdapterTypes as DOM } from 'parse5'
@@ -68,6 +69,8 @@ export function compilePage(
 ) {
   const dependencies = new Set<string>()
   const actions: string[] = []
+  const stateIds = flow.states?.map((s) => s.id) ?? []
+  const visibleActions: Record<string, string[]> = Object.create(null)
   const elementIds: string[] = []
   const labels = new Map(flow.triggers.map(({ element, label }) => [element, label]))
   const motionIds = new Set<string>()
@@ -77,14 +80,17 @@ export function compilePage(
   const instances = new Map<string, number>()
   let hasTheme = false
 
-  function annotate(root: DOM.ParentNode, source: string, component?: string) {
+  const usages = new WeakMap<DOM.Element, ElementRef['usage']>()
+  function annotate(root: DOM.ParentNode, source: string, component?: string, usage?: ElementRef['usage']) {
     const instance = component ? (instances.get(component) ?? 0) + 1 : undefined
     if (component && instance) instances.set(component, instance)
     for (const { node, ref } of indexElements(root, source)) {
       check(attr(node, 'data-meldiko-ref') === undefined, page.src, 'data-meldiko-ref 是预览保留属性')
+      if (node.tagName === 'template')
+        usages.set(node, usage ?? { selector: ref.selector, revision: ref.revision })
       if (!selectable(node)) continue
       node.attrs.push({ name: 'data-meldiko-ref', value: String(refs.length) })
-      refs.push(component ? { ...ref, component, instance } : ref)
+      refs.push(component ? { ...ref, component, instance, usage } : ref)
     }
   }
 
@@ -115,10 +121,18 @@ export function compilePage(
     return rewriteCss(text, owner, (url, type) => resource(owner, url, stack, type))
   }
 
-  function visit(parent: DOM.ParentNode, owner: string, stack: string[]) {
+  function visit(parent: DOM.ParentNode, owner: string, stack: string[], visible = stateIds, hidden = false) {
     for (const node of [...parent.childNodes]) {
       if (!('tagName' in node)) continue
       const tag = node.tagName
+      let states = visible
+      const when = attr(node, 'data-when')
+      if (when !== undefined && stateIds.length) {
+        const names = when.trim().split(/\s+/)
+        for (const name of names) check(stateIds.includes(name), owner, '未定义画板状态 ' + name)
+        states = visible.filter((name) => names.includes(name))
+        check(states.length, owner, '嵌套状态没有交集')
+      }
       const component = attr(node, 'data-component')
       if (tag === 'template' && component !== undefined) {
         check(id.safeParse(component).success, owner, `无效组件 ID ${component}`)
@@ -126,8 +140,25 @@ export function compilePage(
         check(!stack.includes(file), owner, '组件循环引用 ' + [...stack, file].join(' → '))
         const source = read(file).toString()
         const fragment = parseFragment(source, { sourceCodeLocationInfo: true })
-        annotate(fragment, source, component)
-        visit(fragment, file, [...stack, file])
+        annotate(fragment, source, component, usages.get(node))
+        if (source.includes('{{')) bindParameters(fragment, node, file)
+        visit(fragment, file, [...stack, file], states, hidden)
+        // A template disappears when expanded. Keep its state restriction on
+        // each rendered root without adding a wrapper that changes CSS layout.
+        if (when !== undefined && stateIds.length)
+          for (const child of fragment.childNodes) {
+            if (!('tagName' in child)) {
+              check(!('value' in child) || !child.value.trim(), file, '带 data-when 的组件需要用元素包裹文本')
+              continue
+            }
+            const condition = child.attrs.find((a) => a.name === 'data-when')
+            if (condition)
+              condition.value = condition.value
+                .split(/\s+/)
+                .filter((s) => states.includes(s))
+                .join(' ')
+            else child.attrs.push({ name: 'data-when', value: states.join(' ') })
+          }
         for (const child of fragment.childNodes) child.parentNode = parent
         parent.childNodes.splice(parent.childNodes.indexOf(node), 1, ...fragment.childNodes)
         continue
@@ -142,9 +173,20 @@ export function compilePage(
         owner,
         '禁止自动重定向',
       )
+      const unavailable =
+        hidden ||
+        attr(node, 'hidden') !== undefined ||
+        attr(node, 'inert') !== undefined ||
+        (tag === 'fieldset' && attr(node, 'disabled') !== undefined)
       const action = attr(node, 'data-action')
       if (action !== undefined) {
         actions.push(action)
+        visibleActions[action] =
+          unavailable || attr(node, 'disabled') !== undefined || attr(node, 'aria-disabled') === 'true'
+            ? []
+            : stateIds.length
+              ? states
+              : ['']
         const label = labels.get(action)
         if (label && attr(node, 'title') === undefined) node.attrs.push({ name: 'title', value: label })
       }
@@ -174,7 +216,7 @@ export function compilePage(
               : undefined
         a.value = resource(owner, a.value, stack, type)
       }
-      visit(node, owner, stack)
+      visit(node, owner, stack, states, unavailable)
     }
   }
 
@@ -224,7 +266,14 @@ export function compilePage(
   const packed = serialize(doc)
   const headOffset = packed.indexOf(slot)
   const html = packed.slice(0, headOffset) + packed.slice(headOffset + slot.length)
-  return { html, headOffset, refs, dependencies: [...dependencies], motionIds: [...motionIds] }
+  return {
+    html,
+    headOffset,
+    refs,
+    visibleActions,
+    dependencies: [...dependencies],
+    motionIds: [...motionIds],
+  }
 }
 
 function prependHead(doc: DOM.Document, markup: string) {

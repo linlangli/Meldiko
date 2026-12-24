@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "id": "ridge-line",
+  "name": "山行铁路",
+  "viewport": {
+    "width": 1180,
+    "height": 780
+  },
+  "tokens": "tokens/theme.css",
+  "flows": "flows.json",
+  "sections": [
+    {
+      "id": "rail",
+      "name": "观光列车",
+      "groups": [
+        {
+          "id": "reserve",
+          "name": "车票预约",
+          "pages": [
+            "booking",
+            "pass",
+            "compact"
+          ]
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "id": "booking",
+      "name": "预约山谷快车",
+      "kind": "html",
+      "src": "pages/rail/booking.html",
+      "note": "试试更换乘车人数。首次提交会模拟网络中断，重试成功后可查看电子票。切换尺寸可对照同一页面的响应式布局。"
+    },
+    {
+      "id": "pass",
+      "name": "行程凭证",
+      "kind": "html",
+      "src": "pages/rail/pass.html",
+      "layoutGroup": "ticket",
+      "note": "电子票显示预约人数。可切换到独立的手机票面，或更改视口检查此页的排版。"
+    },
+    {
+      "id": "compact",
+      "name": "手机票面",
+      "kind": "html",
+      "src": "pages/rail/compact.html",
+      "layoutGroup": "ticket",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "note": "为检票场景单独设计的紧凑布局。可通过布局菜单切换回行程凭证。"
+    }
+  ]
+}

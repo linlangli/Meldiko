@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+  <title>手机票面</title>
+  <main data-page="compact">
+    <template data-component="brand"></template>
+    <article class="ticket">
+      <div class="landscape" role="img" aria-label="山谷里的橙色列车"></div>
+      <section>
+        <small>10 月 17 日　/　SL 027</small>
+        <h1>松林 → 湖畔</h1>
+        <div class="route"><b>09:30</b><span>45 分钟</span><b>10:15</b></div>
+        <p>1 号站台　·　02 车厢　·　<output data-bind="party">2 人</output></p>
+        <div class="barcode" aria-hidden="true"></div>
+        <small>SL027　1017　0930</small>
+        <template
+          data-component="button"
+          data-label="返回凭证"
+          data-action="return"
+          data-variant="outline"
+        ></template>
+      </section>
+    </article>
+  </main>
+</html>

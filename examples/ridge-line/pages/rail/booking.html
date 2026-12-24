@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+  <title>预约山谷快车</title>
+  <main data-page="booking">
+    <template data-component="brand"></template>
+    <article>
+      <div class="landscape" role="img" aria-label="山谷里的橙色列车"></div>
+      <form>
+        <small>SL 027　/　观景车厢</small>
+        <h1>山谷快车</h1>
+        <p class="schedule">10 月 17 日 · 周六　09:30 出发</p>
+        <div class="route"><b>松林站</b><span>45 分钟</span><b>湖畔站</b></div>
+        <div data-when="ready offline">
+          <label
+            >乘车人数
+            <select name="party">
+              <option>1 人</option>
+              <option selected>2 人</option>
+              <option>3 人</option>
+              <option>4 人</option>
+            </select>
+          </label>
+        </div>
+        <div data-when="ready">
+          <p>请在发车前 15 分钟到站，凭电子票检票。</p>
+          <template data-component="button" data-action="book" data-label="确认预约" data-icon="→"></template>
+        </div>
+        <div data-when="offline">
+          <p class="warning" role="alert">网络中断，预约未完成。已保留你的选择。</p>
+          <div class="actions">
+            <template
+              data-component="button"
+              data-action="edit"
+              data-label="返回"
+              data-variant="outline"
+              data-size="small"
+            ></template>
+            <template
+              data-component="button"
+              data-action="retry"
+              data-pass="party"
+              data-label="重新预约"
+              data-icon="↻"
+            ></template>
+          </div>
+        </div>
+        <div data-when="booked">
+          <strong>✓ 已预约 · <output data-bind="party">2 人</output></strong>
+          <p>座位已留好，出发时请带上电子票。</p>
+          <template
+            data-component="button"
+            data-action="ticket"
+            data-label="查看电子票"
+            data-icon="→"
+          ></template>
+        </div>
+      </form>
+    </article>
+  </main>
+</html>

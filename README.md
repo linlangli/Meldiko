@@ -55,6 +55,14 @@ npm run demo
 
 双击 `examples/sound-isle/dist/index.html` 打开「声屿」。在「发现音乐」点击「潮汐来信」，向下滚动专辑曲目，从底部播放器进入播放页。试试切歌、收藏，再返回检查列表位置。播放进度使用本地模拟数据，无实际音频。
 
+也可以试用[山行铁路](examples/ridge-line)，体验同一份 HTML 的手机与桌面布局、按钮变体和订票流程。
+
+```sh
+npm run meldiko -- preview examples/ridge-line --page booking --open
+```
+
+换个乘车人数，点击「确认预约」，模拟断网后重试，查看电子票和手机票面。侧栏可以直接切换页面状态，选择「对照」同时看两种宽度，或用「重置演示」清除模拟数据。具体用法见[组件、流程与多尺寸预览](docs/Agent接入.md#组件流程与多尺寸预览)。
+
 在 HTML 画板详情点击「定位元素」，选中控件，再点「复制位置」。把复制的内容和修改要求一起发给 Agent，例如「只把这一页的按钮换成深色」。按住 Alt（Mac 的 Option）可选择按钮里的子元素，Esc 取消。图片画板沿用原有热区交互。
 
 再次预览或导出时会校验整个项目，只重拍变化或缺失的自动缩略图。时间、随机数据等动态内容需要更新时可加 `--refresh` 强制重拍。生成缩略图需要本机的 Chrome 或 Playwright Chromium。缺少浏览器时运行 `npx playwright install chromium`。交付时复制整个 `dist/` 即可，接收方只需浏览器，可以断网打开。生成目录不提交到 Git。

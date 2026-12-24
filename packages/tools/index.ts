@@ -17,6 +17,8 @@ import { promisify } from 'node:util'
 import { z } from 'zod'
 import {
   addPage,
+  checkJourneys,
+  viewport,
   designSystem,
   flow,
   id,
@@ -74,6 +76,8 @@ const placement = {
 }
 const html = z.string().min(1).optional().describe('完整 HTML 文档，唯一的 main[data-page] 与画板 ID 一致')
 const pageInput = {
+  viewport: viewport.strict().nullable().optional().describe('独立画板宽高，null 恢复项目尺寸'),
+  layoutGroup: id.nullable().optional().describe('同组的独立布局可在预览中互切'),
   id: id.describe('画板稳定 ID'),
   name: name.optional().describe('画板显示名称'),
   note: z.string().optional().describe('评审说明'),
@@ -89,6 +93,8 @@ const init = project.extend({
   ...placement,
   page: id.optional().describe('初始画板 ID，默认 home'),
   pageName: name.optional(),
+  flow: pageInput.flow,
+  layoutGroup: id.optional(),
   html,
 })
 const add = project.extend({
@@ -126,7 +132,10 @@ const inspect = project.extend({
   component: id.optional(),
   theme: z.boolean().optional(),
 })
+const viewOptions = { state: id.optional().describe('指定 HTML 画板状态'), width: size, height: size }
 const validate = project.extend({
+  journeys: z.boolean().optional().describe('从 page 或首张画板检查流程入口和出口'),
+  state: viewOptions.state,
   visual: z.boolean().optional().describe('对可信 HTML 画板执行离线视觉检查，默认仅检查结构与样式'),
   page: page.optional(),
   width: size,
@@ -139,11 +148,13 @@ const deliver = project.extend({
   refresh: z.boolean().optional().describe('强制重拍所有自动缩略图'),
 })
 const preview = deliver.extend({
+  ...viewOptions,
   page: page.optional(),
   section: id.optional().describe('分类或分组 ID，与 page 互斥'),
   open: z.boolean().optional().describe('显式请求在本机默认浏览器中打开'),
 })
 const shot = project.extend({
+  state: viewOptions.state,
   page,
   clip: z
     .object({
@@ -265,7 +276,9 @@ function inspectProject(args: z.output<typeof inspect>) {
   // Preserve the detailed, fully validated legacy response for unfiltered clients.
   const bundle = readProject(files)
   const { flows } = bundle.data
-  const boards = pages.map(({ id, name, kind, src, note, number }) => ({
+  const boards = pages.map(({ id, name, kind, src, note, number, viewport, layoutGroup }) => ({
+    ...(viewport && { viewport }),
+    ...(layoutGroup && { layoutGroup }),
     id,
     name,
     kind,
@@ -279,14 +292,34 @@ function inspectProject(args: z.output<typeof inspect>) {
   return { ...summary(bundle), sections: project.sections, boards }
 }
 
-async function openPreview({ directory, page, section, open, refresh }: z.output<typeof preview>) {
+async function openPreview({
+  directory,
+  page,
+  section,
+  open,
+  refresh,
+  state,
+  width,
+  height,
+}: z.output<typeof preview>) {
   const bundle = loadProject(directory)
   if (page && section) throw new Error('page 和 section 只能指定一个')
   const match = bundle.data.project.sections.some(
     (s) => s.id === section || s.groups.some((g) => g.id === section),
   )
   if (section && !match) throw new Error('分类或分组不存在 ' + section)
-  const anchor = page ? 'page-' + findPage(bundle.data.project, page).id : (section ?? 'all')
+  const selected = page ? findPage(bundle.data.project, page) : undefined
+  let anchor = selected ? 'page-' + selected.id : (section ?? 'all')
+  if (state || width || height) {
+    if (selected?.kind !== 'html') throw new Error('切换状态或尺寸需要 HTML 画板')
+    if (state && !bundle.data.flows[selected.id].states?.some((s) => s.id === state))
+      throw new Error('未定义画板状态 ' + state)
+    const query = new URLSearchParams()
+    if (state) query.set('state', state)
+    if (width) query.set('width', String(width))
+    if (height) query.set('height', String(height))
+    anchor += '?' + query
+  }
   ignorePreview(bundle.root)
   const { entry, thumbnails, audit } = await exportWithStats(bundle, refresh)
   const url = pathToFileURL(entry).href + '#' + anchor
@@ -308,7 +341,16 @@ async function openPreview({ directory, page, section, open, refresh }: z.output
   }
 }
 
-async function capture({ directory, page, width, height, scale, output, clip }: z.output<typeof shot>) {
+async function capture({
+  directory,
+  page,
+  width,
+  height,
+  scale,
+  output,
+  clip,
+  state,
+}: z.output<typeof shot>) {
   const bundle = loadProject(directory)
   const board = findPage(bundle.data.project, page)
   const file = output ?? 'screenshots/' + board.id + (clip ? '.clip.png' : '.png')
@@ -316,9 +358,9 @@ async function capture({ directory, page, width, height, scale, output, clip }: 
   if (!/\.png$/i.test(file)) throw new Error('截图路径需要以 .png 结尾')
   if (bundle.sources.has(file) || (output && existsSync(target)))
     throw new Error('截图文件已存在或被项目引用，未覆盖 ' + file)
-  const design = bundle.data.project.viewport
+  const design = board.viewport ?? bundle.data.project.viewport
   const viewport = { width: width ?? design.width, height: height ?? design.height }
-  const png = await screenshot(bundle, board, viewport, scale, clip)
+  const png = await screenshot(bundle, board, viewport, scale, clip, state)
   outputPath(bundle.root, file)
   const parent = dirname(target)
   mkdirSync(parent, { recursive: true })
@@ -335,6 +377,7 @@ async function capture({ directory, page, width, height, scale, output, clip }: 
   return {
     ...summary(bundle),
     page: board.id,
+    ...(state && { state }),
     output: target,
     width: (clip ?? viewport).width * scale,
     height: (clip ?? viewport).height * scale,
@@ -447,7 +490,8 @@ export const operations = {
     'validate',
     '检查结构和设计一致性。visual 可选离线视觉验收与单页对照。',
     validate,
-    async ({ directory, page, reference, ...options }) => {
+    async ({ directory, page, reference, journeys, ...options }) => {
+      if (options.state && (!page || !options.visual)) throw new Error('状态检查需要 page 和 visual')
       if (!options.visual && (reference || options.width || options.height))
         throw new Error('对照图和视口参数需要 visual')
       if (reference && (!page || !/\.png$/i.test(reference)))
@@ -458,7 +502,18 @@ export const operations = {
         page: page ? findPage(bundle.data.project, page) : undefined,
         reference: reference ? new ProjectFiles(directory).read(reference) : undefined,
       })
-      return { ...summary(bundle), ...result }
+      return {
+        ...summary(bundle),
+        ...result,
+        ...(journeys && {
+          journeys: checkJourneys(
+            bundle,
+            page ? findPage(bundle.data.project, page) : bundle.data.project.pages[0],
+            options.limit,
+            options.offset,
+          ),
+        }),
+      }
     },
   ),
   preview_open: tool(

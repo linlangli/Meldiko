@@ -1,0 +1,229 @@
+:root {
+  --ink: #163f37;
+  --pine: #126452;
+  --paper: #f5f3ea;
+  --muted: #586f66;
+  --line: #d9dfd8;
+  --space: 24px;
+  --radius: 20px;
+  --font: system-ui, 'PingFang SC', sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.5 var(--font);
+}
+main {
+  margin: auto;
+  width: min(100% - 80px, 1120px);
+  padding: 36px 0 48px;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 36px;
+  font-weight: 750;
+  font-size: 21px;
+  letter-spacing: 0.04em;
+}
+small {
+  font: 600 13px/1.5 var(--font);
+  color: var(--pine);
+  letter-spacing: 0.11em;
+}
+header small {
+  margin-left: auto;
+}
+article {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  background: white;
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: 0 8px 40px #143e3610;
+}
+.landscape {
+  background: center 63% / cover url('../valley.svg');
+}
+section,
+form {
+  min-width: 0;
+  padding: clamp(32px, 4.5vw, 64px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 540px;
+}
+h1 {
+  font-size: clamp(32px, 3.7vw, 52px);
+  letter-spacing: -0.04em;
+  margin: 10px 0 0;
+}
+p {
+  font-size: 14px;
+  color: var(--muted);
+  margin: 18px 0;
+}
+.schedule {
+  font-size: 16px;
+  margin: 8px 0 var(--space);
+}
+.route,
+label,
+strong {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 20px 0;
+  border-block: 1px solid var(--line);
+}
+label {
+  border-top: none;
+}
+strong {
+  justify-content: flex-start;
+  color: var(--pine);
+}
+.route b {
+  font-size: 20px;
+}
+.route span {
+  flex: 1;
+  text-align: center;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+}
+.route span::before,
+.route span::after {
+  content: '';
+  height: 1px;
+  background: var(--line);
+  flex: 1;
+}
+select,
+.btn {
+  font: 600 16px/1.5 var(--font);
+  border-radius: 10px;
+  cursor: pointer;
+}
+select {
+  border: none;
+  color: var(--ink);
+  padding: 9px 18px;
+  background: var(--paper);
+}
+.actions {
+  display: flex;
+  gap: 12px;
+}
+.btn {
+  background: var(--pine);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  border: 1px solid var(--pine);
+  min-height: 54px;
+  padding: 10px;
+}
+.btn span:not(:empty) {
+  font-size: 20px;
+  margin-left: 14px;
+}
+.btn.small {
+  width: auto;
+  white-space: nowrap;
+  padding-inline: 18px;
+}
+.btn.outline {
+  color: var(--pine);
+  background: white;
+}
+.btn:hover {
+  filter: brightness(0.94);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.warning {
+  color: #a33516;
+}
+.ticket {
+  max-width: 400px;
+  margin: auto;
+  display: block;
+}
+.ticket .landscape {
+  height: 180px;
+}
+.ticket section {
+  min-height: auto;
+  padding: var(--space);
+  text-align: center;
+}
+.ticket h1 {
+  font-size: 32px;
+  margin-bottom: 16px;
+}
+.barcode {
+  height: 60px;
+  margin: 10px 10px 8px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--ink) 0 3px,
+    white 3px 5px,
+    var(--ink) 5px 6px,
+    white 6px 9px,
+    var(--ink) 9px 14px,
+    white 14px 17px,
+    var(--ink) 17px 19px,
+    white 19px 21px
+  );
+}
+.ticket button {
+  margin-top: var(--space);
+}
+@media (max-width: 900px) {
+  main {
+    width: min(100% - 36px, 580px);
+    padding: 20px 0;
+  }
+  header {
+    margin-bottom: 18px;
+    font-size: 18px;
+    gap: 8px;
+  }
+  article {
+    display: block;
+  }
+  .landscape {
+    height: clamp(180px, 55vw, 340px);
+  }
+  form,
+  section {
+    min-height: auto;
+    padding: var(--space);
+  }
+  h1 {
+    font-size: 32px;
+  }
+  .route,
+  label,
+  strong {
+    padding: 14px 0;
+  }
+  .schedule {
+    font-size: 14px;
+    margin-bottom: 18px;
+  }
+}

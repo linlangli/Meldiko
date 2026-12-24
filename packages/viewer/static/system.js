@@ -52,7 +52,10 @@
     if (!system.components.length) content.append(el('p', '当前画板没有引用共享 HTML 组件。'))
     for (const item of system.components) {
       const row = link(pageLink(item.page), undefined, 'spec-row')
-      row.append(el('code', item.id), el('small', item.count + ' 张画板 · 查看示例 →'))
+      const detail = el('div')
+      detail.append(el('code', item.id))
+      if (item.parameters) detail.append(el('small', '参数 · ' + item.parameters.join('、')))
+      row.append(detail, el('small', item.count + ' 张画板 · 查看示例 →'))
       content.append(row)
     }
   }

@@ -1,0 +1,74 @@
+{
+  "booking": {
+    "states": [
+      {
+        "id": "ready",
+        "name": "选择车票"
+      },
+      {
+        "id": "offline",
+        "name": "网络中断",
+        "retry": "retry"
+      },
+      {
+        "id": "booked",
+        "name": "预约成功"
+      }
+    ],
+    "triggers": [
+      {
+        "element": "book",
+        "action": "state",
+        "target": "offline"
+      },
+      {
+        "element": "retry",
+        "action": "state",
+        "target": "booked",
+        "save": [
+          "party"
+        ]
+      },
+      {
+        "element": "edit",
+        "action": "state",
+        "target": "ready"
+      },
+      {
+        "element": "ticket",
+        "action": "go",
+        "target": "pass"
+      }
+    ]
+  },
+  "pass": {
+    "reads": [
+      "party"
+    ],
+    "triggers": [
+      {
+        "element": "mobile",
+        "action": "go",
+        "target": "compact"
+      },
+      {
+        "element": "restart",
+        "action": "go",
+        "target": "booking",
+        "state": "ready"
+      }
+    ]
+  },
+  "compact": {
+    "reads": [
+      "party"
+    ],
+    "triggers": [
+      {
+        "element": "return",
+        "action": "back",
+        "target": "pass"
+      }
+    ]
+  }
+}

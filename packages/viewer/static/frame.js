@@ -3,6 +3,15 @@
   const send = (type, value) => parent.postMessage({ meldiko: type, value }, '*')
   let picking = false,
     highlighted
+  function setView(value) {
+    const root = document.documentElement
+    if (!window.meldikoViews?.ids.includes(value) || root.dataset.meldikoState === value) return
+    root.dataset.meldikoState = value
+    for (const el of document.querySelectorAll('[data-when]')) {
+      el.toggleAttribute('data-meldiko-hidden', !el.dataset.when.trim().split(/\s+/).includes(value))
+    }
+    window.dispatchEvent(new CustomEvent('meldiko:state', { detail: value }))
+  }
   function highlight(el) {
     if (highlighted === el) return
     highlighted?.removeAttribute('data-meldiko-highlight')
@@ -151,7 +160,9 @@
     const style = document.createElement('style')
     style.textContent =
       'html[data-hints] [data-action]{outline:2px dashed #6559fc!important; outline-offset:-2px;box-shadow:inset 0 0 0 100vmax #7161ff20!important}html{scrollbar-width:none}::-webkit-scrollbar{display:none}'
+    if (window.meldikoViews) style.textContent += '[data-meldiko-hidden]{display:none!important}'
     document.head.append(style)
+    setView(window.meldikoViews?.initial)
     const pickerStyle = document.createElement('style')
     pickerStyle.textContent =
       'html[data-meldiko-picking] *{cursor:crosshair!important}html[data-meldiko-picking] [data-meldiko-highlight]{outline:2px solid #6559fc!important;outline-offset:-2px!important;box-shadow:inset 0 0 0 100vmax #7161ff22!important}'
@@ -198,6 +209,7 @@
         if (Object.hasOwn(params, name) && typeof params[name] === 'string') el.value = params[name]
       }
     }
+    setView(event.data.view)
     if (!state) return
     fields().forEach((el, i) => {
       if (!state.fields[i]) return

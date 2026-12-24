@@ -3,6 +3,7 @@ import postcss from 'postcss'
 import values from 'postcss-value-parser'
 import type { Page } from './schema.ts'
 import type { Bundle } from './project.ts'
+import { parameterNames } from './parameters.ts'
 import { attr } from './elements.ts'
 
 export type Finding = {
@@ -93,7 +94,7 @@ export function designSystem(bundle: Bundle, pages: Page[] = bundle.data.project
     }
   }
   const tokens: Token[] = []
-  const components: { id: string; count: number; page: string }[] = []
+  const components: { id: string; count: number; page: string; parameters?: string[] }[] = []
   const sheets = new Map<string, Declaration[]>()
   const names = new Map<string, Set<string>>()
   const scales = new Map<string, Map<string, string>>()
@@ -111,8 +112,17 @@ export function designSystem(bundle: Bundle, pages: Page[] = bundle.data.project
   }
   for (const [file, users] of files) {
     const match = /^components\/([\w-]+)\.html$/.exec(file)
-    if (match) components.push({ id: match[1], count: users.length, page: users[0] })
-    const rows = declarations(file, bundle.sources.get(file)!.toString())
+    const source = bundle.sources.get(file)!.toString()
+    if (match) {
+      const parameters = parameterNames(source)
+      components.push({
+        id: match[1],
+        count: users.length,
+        page: users[0],
+        ...(parameters.length && { parameters }),
+      })
+    }
+    const rows = declarations(file, source)
     sheets.set(file, rows)
     const roots = new Map<string, string>()
     for (const d of rows) {

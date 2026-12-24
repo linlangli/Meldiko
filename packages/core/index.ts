@@ -1,6 +1,7 @@
-export { loadProject, readProject, inspectBoard, injectHead, type Bundle } from './project.ts'
+export { checkJourneys, loadProject, readProject, inspectBoard, injectHead, type Bundle } from './project.ts'
 export {
   manifest,
+  viewport,
   id,
   flow,
   type Page,

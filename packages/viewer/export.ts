@@ -32,10 +32,14 @@ const script = (code: string | Buffer) =>
   `<script src="data:text/javascript;base64,${Buffer.from(code).toString('base64')}"></script>`
 const asJson = (object: unknown) => `JSON.parse(${JSON.stringify(JSON.stringify(object))})`
 
-function board(bundle: Bundle, id: string, player?: Buffer) {
+function board(bundle: Bundle, id: string, player?: Buffer, state?: string) {
   const { documents, clips, motions } = bundle.data
   const { html, motionIds, headOffset } = documents[id]
   let head = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}">`
+  const views = bundle.data.flows[id].states?.map((s) => s.id)
+  if (state && !views?.includes(state)) throw new Error('未定义画板状态 ' + state)
+  if (views?.length)
+    head += script('window.meldikoViews=' + asJson({ ids: views, initial: state ?? views[0] }))
   if (motionIds.length && player) {
     const animations = Object.fromEntries(
       motions.items
@@ -137,10 +141,12 @@ function imageBoard(bundle: Bundle, page: Page) {
 export async function screenshot(
   bundle: Bundle,
   page: Page,
-  viewport = bundle.data.project.viewport,
+  viewport = page.viewport ?? bundle.data.project.viewport,
   scale = 1,
   clip?: Finding['clip'],
+  state?: string,
 ) {
+  if (state && page.kind !== 'html') throw new Error('状态需要 HTML 画板')
   if (clip && (clip.x + clip.width > viewport.width || clip.y + clip.height > viewport.height))
     throw new Error('局部截图范围超出画板视口')
   if (viewport.width * viewport.height * scale * scale > 8192 ** 2)
@@ -149,7 +155,7 @@ export async function screenshot(
     page.kind === 'html' && bundle.data.documents[page.id].motionIds.length
       ? readFileSync(join(vendor, 'build/player/lottie_light.min.js'))
       : undefined
-  const html = page.kind === 'html' ? board(bundle, page.id, player) : imageBoard(bundle, page)
+  const html = page.kind === 'html' ? board(bundle, page.id, player, state) : imageBoard(bundle, page)
   const browser = await launchBrowser()
   try {
     return (await capture(browser, viewport, html, scale, 'screenshot', undefined, clip)).png!
@@ -162,6 +168,7 @@ export async function validateDesign(
   bundle: Bundle,
   options: {
     page?: Page
+    state?: string
     visual?: boolean
     width?: number
     height?: number
@@ -174,10 +181,17 @@ export async function validateDesign(
   const system = designSystem(bundle, pages)
   const { offset, limit, reference } = options
   if (!options.visual) return { audit: auditSummary(undefined, system.issues, 0, 0, offset, limit) }
-  const viewport = {
-    width: options.width ?? bundle.data.project.viewport.width,
-    height: options.height ?? bundle.data.project.viewport.height,
+  function size(page?: Page) {
+    const base = page?.viewport ?? bundle.data.project.viewport
+    return { width: options.width ?? base.width, height: options.height ?? base.height }
   }
+  const viewport = size(options.page ?? pages.find((p) => p.kind === 'html'))
+  const mixed = pages.some((page) => {
+    if (page.kind !== 'html') return false
+    const { width, height } = size(page)
+    return width !== viewport.width || height !== viewport.height
+  })
+  if (options.state && options.page?.kind !== 'html') throw new Error('状态需要指定 HTML 画板')
   if (reference) {
     if (options.page?.kind !== 'html') throw new Error('对比原稿需要指定一张 HTML 画板')
     if (
@@ -200,8 +214,8 @@ export async function validateDesign(
       browser ??= await launchBrowser()
       const { hits, diff } = await capture(
         browser,
-        viewport,
-        board(bundle, page.id, player),
+        size(page),
+        board(bundle, page.id, player, options.state),
         1,
         'audit',
         reference,
@@ -220,7 +234,8 @@ export async function validateDesign(
   return {
     audit: {
       ...auditSummary(visual, system.issues, checked, pages.length - checked, offset, limit),
-      viewport,
+      ...(mixed ? { mixedViewports: true } : { viewport }),
+      ...(options.state && { state: options.state }),
       ...(comparison && { comparison }),
     },
   }
@@ -272,15 +287,9 @@ async function build(bundle: Bundle, out: string, previous?: string) {
   const counts = { rendered: 0, reused: 0 }
   const { issues: consistency, ...system } = designSystem(bundle)
   const visual: Finding[] = []
-  const scale = Math.min(1, 640 / project.viewport.width)
+
   // Bump the renderer version when capture settings or readiness rules change.
-  const settings = JSON.stringify([
-    'png-v2',
-    digest(inspectLayout.toString()),
-    chromium.executablePath(),
-    project.viewport,
-    scale,
-  ])
+  const settings = JSON.stringify(['png-v2', digest(inspectLayout.toString()), chromium.executablePath()])
   let browser: Browser | undefined
   try {
     for (const page of project.pages) {
@@ -292,7 +301,13 @@ async function build(bundle: Bundle, out: string, previous?: string) {
       const html = board(bundle, page.id, player)
       put(`boards/${page.id}.html`, html)
       if (!page.cover) covers[page.id] = 'previews/' + page.id + '.png'
-      const key = createHash('sha256').update(settings).update(html).digest('hex')
+      const viewport = page.viewport ?? project.viewport
+      const scale = Math.min(1, 640 / viewport.width)
+      const key = createHash('sha256')
+        .update(settings)
+        .update(JSON.stringify([viewport.width, viewport.height, scale]))
+        .update(html)
+        .digest('hex')
       const entry = cached[page.id]
       if (previous && entry?.key === key && Array.isArray(entry.hits) && entry.hits.every(validHit)) {
         const png = !page.cover && previousFile(previous, 'previews', page.id + '.png')
@@ -311,7 +326,7 @@ async function build(bundle: Bundle, out: string, previous?: string) {
       try {
         const { png, hits } = await capture(
           browser,
-          project.viewport,
+          viewport,
           html,
           scale,
           page.cover ? 'audit' : 'thumbnail',
@@ -345,7 +360,7 @@ async function build(bundle: Bundle, out: string, previous?: string) {
       )
       .replace('<title>Meldiko</title>', () => `<title>${title} · Meldiko</title>`),
   )
-  for (const file of ['styles.css', 'app.js', 'image.js', 'system.js', 'system.css'])
+  for (const file of ['styles.css', 'app.js', 'preview.js', 'image.js', 'system.js', 'system.css'])
     put('viewer/' + file, readFileSync(join(staticDir, file)))
   // The sandbox only reports a board-local integer. Keep the actual selectors
   // outside the frame and share repeated component references across boards.

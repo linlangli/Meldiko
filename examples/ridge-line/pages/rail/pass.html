@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+  <title>行程凭证</title>
+  <main data-page="pass">
+    <template data-component="brand"></template>
+    <article>
+      <div class="landscape" role="img" aria-label="山谷里的橙色列车"></div>
+      <section>
+        <small>电子票　/　SL 027</small>
+        <h1>松林 → 湖畔</h1>
+        <p class="schedule">10 月 17 日 · 周六　09:30 出发</p>
+        <strong>观景 02 车厢　·　<output data-bind="party">2 人</output></strong>
+        <p>松林站 1 号站台，09:15 开始检票。</p>
+        <div class="actions">
+          <template
+            data-component="button"
+            data-action="restart"
+            data-label="再订一程"
+            data-variant="outline"
+            data-size="small"
+          ></template>
+          <template
+            data-component="button"
+            data-action="mobile"
+            data-label="手机票面"
+            data-icon="→"
+          ></template>
+        </div>
+      </section>
+    </article>
+  </main>
+</html>

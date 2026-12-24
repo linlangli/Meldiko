@@ -79,12 +79,47 @@
         <div class="motion-grid"></div>
       </section>
     </main>
+    <button id="end-fullscreen" hidden>退出全屏</button>
     <main id="detail" class="wrap" hidden>
       <div id="stage"><div id="board"></div></div>
       <aside>
         <div id="position"></div>
         <h1 id="title"></h1>
         <p id="note"></p>
+        <section id="preview-controls" aria-label="演示与尺寸" hidden>
+          <div class="tools" id="flow-controls">
+            <select id="states" aria-label="页面状态"></select>
+            <select id="layouts" aria-label="独立布局"></select>
+            <button id="reset-demo">重置演示</button>
+          </div>
+          <div class="tools" id="devices">
+            <select id="device" aria-label="预览尺寸"></select>
+            <button id="zoom" aria-pressed="false" title="切换适应窗口与原始大小">100%</button>
+            <button id="compare" aria-pressed="false">对照</button>
+            <button id="fullscreen">全屏</button>
+          </div>
+          <form class="tools" id="custom-size" hidden>
+            <input type="number" id="view-width" min="1" max="8192" step="1" required aria-label="视口宽度" />
+            ×
+            <input
+              type="number"
+              id="view-height"
+              min="1"
+              max="8192"
+              step="1"
+              required
+              aria-label="视口高度"
+            />
+            <button>应用</button>
+          </form>
+          <div id="compare-options" class="tools" hidden>
+            <label
+              >对照尺寸
+              <select id="compare-size"></select
+            ></label>
+            <small>对照画板只读</small>
+          </div>
+        </section>
         <div id="extras" class="tools"></div>
         <div id="related"></div>
         <div class="tools pager">
@@ -157,6 +192,7 @@
     <script src="viewer/data.js"></script>
     <!-- motion -->
     <script src="viewer/image.js"></script>
+    <script src="viewer/preview.js"></script>
     <script src="viewer/app.js"></script>
     <script src="viewer/review.js"></script>
     <script src="viewer/system.js"></script>

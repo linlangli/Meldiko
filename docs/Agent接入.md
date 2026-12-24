@@ -122,15 +122,32 @@ node "$cli" validate --visual --page home --reference review/home.png --json
 
 成功返回的 `ok` 表示命令完成。文字裁切、遮挡、对比度等提示需要复核，检查范围和例外标记见[设计稿规范](HTML设计稿规范.md#视觉检查范围)。
 
+## 组件、流程与多尺寸预览
+
+在源码仓库用 [山行铁路](../examples/ridge-line) 试用。组件参数、状态和跨页传值见 [HTML 设计稿规范](HTML设计稿规范.md#页面状态)。
+
+```sh
+npm run meldiko -- inspect examples/ridge-line --system --query button --json
+npm run meldiko -- validate examples/ridge-line --journeys --page booking
+npm run meldiko -- preview examples/ridge-line --page booking --state offline --width 390 --height 844
+npm run meldiko -- validate examples/ridge-line --visual --page booking --state offline --width 390 --height 844
+npm run meldiko -- screenshot examples/ridge-line --page booking --state booked
+```
+
+- `project_init` 可传首屏 `flow`。用 `project_validate` 传 `journeys:true`，从指定 page 或首张画板的初始状态检查。返回 `journeys` 的可达数及分页提示，包含 unreachable、no-exit 和 missing-retry。按声明的触发器和图片热区推演，back 采用回退目标。相关画板、评审翻页和手动状态切换不计入业务入口。需人工核对有意设置的终点、脚本逻辑和真实返回路径。
+- `preview_open`、`screenshot_capture` 和 `project_validate` 的视觉检查可给 HTML 画板传 page、state、width、height。预览链接定位到指定状态和尺寸，自动缩略图和导出检查仍按各页设计尺寸与初始状态生成。截图和独立视觉检查从示例数据开始。
+- `page_add`、`page_update` 可传 `viewport:{"width":390,"height":844}` 与 `layoutGroup:"ticket"`，CLI 用 `--viewport '{"width":390,"height":844}' --layout-group ticket`。克隆默认继承，传 null 清除。
+- 设备菜单改变实际 CSS 布局宽高。「100%」按原始像素显示，「适应」将画板缩放到可用区域。「对照」在第二个只读视口显示同一页面，跟随主画板的声明状态与普通表单快照。自定义脚本内部状态由各视口独立运行。浏览器不支持全屏时填满当前标签页。
+
 ## 增量预览与反馈
 
 `preview` 和 `export` 会验证完整项目并重新发布整个离线目录。自动缩略图按画板渲染内容、视口和截图设置复用，结果 `thumbnails` 中的 `rendered` 和 `reused` 分别是重拍和复用数。缓存随 `dist/` 一起清除，图片和手工封面不计数。更新时钟、随机数据或系统字体等外部状态后，用 `--refresh`（MCP 传 `refresh:true`）重拍全部自动缩略图。`screenshot` 始终重新渲染。
 
-在 HTML 画板详情点击「定位元素」，再点目标和「复制位置」。按钮等控件优先选中整体，按住 Alt 或 Option 可选内部元素，Esc 取消。浏览器限制剪贴板时可手动复制。定位信息只含项目与画板 ID、视口、标签、源选择器、版本及可选的组件与实例序号，不带输入值和本机路径。脚本动态生成的内容会定位到最近的可定位源码祖先。图片画板不提供 HTML 定位。
+在 HTML 画板详情点击「定位元素」，再点目标和「复制位置」。按钮等控件优先选中整体，按住 Alt 或 Option 可选内部元素，Esc 取消。浏览器限制剪贴板时可手动复制。定位信息只含项目与画板 ID、视口、标签、源选择器、版本及可选的页面状态、组件、实例序号与引用位置，不带输入值和本机路径。脚本动态生成的内容会定位到最近的可定位源码祖先。图片画板不提供 HTML 定位。
 
 - 按名称或 ID 用 `query`，传 `limit`（1 至 100）取一页简表，`next` 作为下次的 `offset`。保留无筛选的详细接口，常规操作建议明确筛选。简表只读清单，单页查询不替代全项目校验。
 - 用 `text` 查静态文案，`role` 查常见 HTML 控件或显式角色，`target` 查交互目标画板 ID，可组合并用 `page` 限定范围。结果 `matches` 默认最多 5 条，`total` 为总匹配数。搜索会展开嵌套组件，不执行脚本。
-- 定位后用 `selector` 搭配 `component` 或 `page` 读取元素。查询组件元素默认只列 3 个引用页并返回总数和下一页位置，完整列表可用 `component` 加 `compact:true`。实例序号 `instance` 从 1 开始，修改共享组件会作用于所有实例。只改当前页时使用页面内限定范围的覆盖。
+- 定位后用 `selector` 搭配 `component` 或 `page` 读取元素。查询组件元素默认只列 3 个引用页并返回总数和下一页位置，完整列表可用 `component` 加 `compact:true`。实例序号 `instance` 从 1 开始，修改共享组件会作用于所有实例。只改实例时用 `usage.selector` 和 page 查最外层引用，`page_update` 传 `usage.revision` 作为 revision，用 attrs 调整引用的 data-* 参数。
 - `page_update`、`shared_update` 的 `patches` 可同时传顶层 `revision`（CLI 为 `--revision`），源码变动后拒绝写入。没有唯一选择器的重复节点会返回带版本的位置选择器，以 `@` 开头。原样使用它，源文件变更后重新搜索。
 
 ## 小改动只传差异

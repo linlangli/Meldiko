@@ -27,9 +27,13 @@ type Init = Placement & {
   height?: number
   page?: string
   pageName?: string
+  flow?: Partial<Flow>
+  layoutGroup?: string
   html?: string
 }
 type Edit = {
+  viewport?: Page['viewport'] | null
+  layoutGroup?: string | null
   assets?: Map<string, Buffer>
   id: string
   name?: string
@@ -126,6 +130,7 @@ export function initProject(directory: string, options: Init = {}) {
   const page: Page = {
     id: pageId,
     name: options.pageName ?? '首页',
+    layoutGroup: options.layoutGroup,
     kind: 'html',
     src: `pages/${section}/${pageId}.html`,
   }
@@ -144,12 +149,14 @@ export function initProject(directory: string, options: Init = {}) {
     ],
     pages: [page],
   }
+  if (options.flow) project.flows = 'flows.json'
   manifest.parse(project)
   check(!exists(root)?.isSymbolicLink(), root, '禁止通过符号链接初始化项目')
   const first = mkdirSync(root, { recursive: true })
   try {
     return publish(root, [
       { file: 'project.json', text: json(project), create: true },
+      ...(options.flow ? [{ file: 'flows.json', text: json({ [pageId]: options.flow }), create: true }] : []),
       { file: project.tokens!, text: options.assets ? ':root {}\n' : theme, create: true },
       ...assetChanges(root, options.assets),
       { file: page.src, text: options.html ?? starter(project, page), create: true },
@@ -204,11 +211,23 @@ function edit(directory: string, options: Edit & Placement, adding: boolean) {
     check(page, options.id, '画板不存在')
     check(page.kind === 'html', options.id, '仅支持修改 HTML 画板')
     check(
-      [options.html, options.name, options.note, options.flow, options.patches].some((v) => v !== undefined),
+      [
+        options.html,
+        options.name,
+        options.note,
+        options.flow,
+        options.patches,
+        options.viewport,
+        options.layoutGroup,
+      ].some((v) => v !== undefined),
       options.id,
       '请提供要修改的内容',
     )
   }
+  if (options.viewport === null) delete page.viewport
+  else if (options.viewport) page.viewport = options.viewport
+  if (options.layoutGroup === null) delete page.layoutGroup
+  else if (options.layoutGroup) page.layoutGroup = options.layoutGroup
   if (options.name !== undefined) page.name = options.name
   if (options.note !== undefined) page.note = options.note
   if (adding || options.html !== undefined || options.patches) {
@@ -250,7 +269,13 @@ export function addPage(directory: string, options: Edit & Placement & { clone?:
     const flow = project.flows ? JSON.parse(files.read(project.flows).toString())[original.id] : undefined
     return edit(
       directory,
-      { ...placement, html, flow: flow ? { ...flow, ...options.flow } : options.flow },
+      {
+        viewport: original.viewport,
+        layoutGroup: original.layoutGroup,
+        ...placement,
+        html,
+        flow: flow ? { ...flow, ...options.flow } : options.flow,
+      },
       true,
     )
   }

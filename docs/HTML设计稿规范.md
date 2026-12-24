@@ -85,9 +85,11 @@ JSON 清单中的路径从项目根目录解析，写作 `pages/bills/expense.ht
 }
 ```
 
-`schemaVersion` 指定清单版本，遇到不支持的版本时停止写入并说明原因。`viewport` 是设计视口，宽高以 CSS 像素计，按项目选择。`sections → groups → pages` 决定总览顺序。`pages` 记录每张画板的 ID、名称、类型和源路径，可增加 `note` 作为评审说明，或保留 `number` 兼容旧链接。无跨页交互时可省略 `flows`，有动效时增加 `"motions": "motions.json"`。
+`schemaVersion` 指定清单版本，遇到不支持的版本时停止写入并说明原因。`viewport` 是设计视口，宽高以 CSS 像素计，按项目选择。`sections → groups → pages` 决定总览顺序。`pages` 记录每张画板的 ID、名称、类型和源路径，可增加 `note` 作为评审说明，或保留 `number` 兼容旧链接。无交互和状态时可省略 `flows`，有动效时增加 `"motions": "motions.json"`。
 
 新画板用 `"kind": "html"`。已有图片画板用 `"kind": "image"`，`src` 指向本地图片。默认使用图片本身或自动生成的 HTML 缩略图作为总览封面。已有专用封面时，可用画板的 `cover` 指向项目内图片。项目级 `icon`、`tokens` 均可省略。
+
+HTML 画板可用 `viewport` 覆盖项目宽高，例如 `{"width":390,"height":844}`。视口每边为 1 至 8192 的整数。优先维护一份响应式页面。独立的桌面和手机页面可设置相同的 `layoutGroup`，在「布局」菜单切换。图片画板的热区和滚动区域继续按项目视口计算。
 
 ## 4. 画板与样式
 
@@ -197,8 +199,38 @@ JSON 清单中的路径从项目根目录解析，写作 `pages/bills/expense.ht
 | --- | --- |
 | `go` | 打开 `target` 对应的画板，记录来源画板和滚动位置。 |
 | `back` | 优先回到会话中的来源并恢复位置。直接打开详情、没有来源时使用 `target` 回退。 |
+| `state` | 在当前 HTML 画板切到 `target` 状态，保留输入和当前页面。 |
 
 跨画板跳转只在清单中声明。页面不硬编码目标文件路径或改写外层地址。上例的金额输入可在单页直接体验，两个按钮的跨页行为需要 Viewer 绑定。图片画板继续使用 `hotspots[].rect`，HTML 画板使用 `triggers`，同一动作只维护一份定义。
+
+### 页面状态
+
+HTML 画板在 flow 里按顺序声明 `states`，第一项为初始状态。例如预约页可以在填写与网络中断之间切换。
+
+```json
+{
+  "states": [
+    { "id": "form", "name": "填写" },
+    { "id": "offline", "name": "网络中断", "retry": "retry" }
+  ],
+  "triggers": [
+    { "element": "submit", "action": "state", "target": "offline" },
+    { "element": "retry", "action": "state", "target": "form" }
+  ]
+}
+```
+
+```html
+<button data-when="form" data-action="submit">提交</button>
+<div data-when="offline">
+  <p role="alert">连接中断，已保留填写内容。</p>
+  <button data-action="retry">重试</button>
+</div>
+```
+
+- `data-when` 用空格分隔可见状态，未标注时始终显示。嵌套时按交集显示。组件引用可直接设置此属性，片段顶层文本需用元素包裹。每个动作 ID 在整张画板内保持唯一。
+- `go` 的目标页可以用 `state` 指定落地状态。状态切换更新当前历史条目，返回仍以画板为单位。脚本可监听 window 的 `meldiko:state` 事件读取 `event.detail`，CSS 可用 `html[data-meldiko-state="offline"]`。
+- `retry` 可选，填写该状态应提供的重试动作 ID，供流程检查核对。Viewer 允许直接选择任一状态，方便单独评审。
 
 ### 表单与结果页
 
@@ -217,6 +249,8 @@ JSON 清单中的路径从项目根目录解析，写作 `pages/bills/expense.ht
 
 只传递评审所需的模拟数据。密码和文件输入不参与传值。参数保留在对应的浏览历史条目内存中，刷新后或分享链接时不携带输入。
 
+同页 `state` 也能使用 `data-pass`。要让后续多张画板共享模拟值，触发器可用 `"save":["amount"]` 保存本次明确传出的字段，接收画板的 flow 用 `"reads":["amount"]` 声明读取。共享值在同名绑定上优先显示。值仅保存在当前 Viewer 内存中，「重置演示」同时清除各页输入快照和共享值。画板地址只记录页面、状态和预览尺寸。
+
 ## 6. 共享组件与动效
 
 ### 组件
@@ -224,6 +258,23 @@ JSON 清单中的路径从项目根目录解析，写作 `pages/bills/expense.ht
 多页复用按钮外观时，用普通 `<link>` 引入同一份 `components/button.css`。结构也相同时，将可复用部分提取为 HTML 片段，例如 `components/tab-bar.html`。片段只包含组件自身的元素，页面使用 `<template data-component="tab-bar"></template>` 标记插入位置。
 
 导出器按 ID 查找 `components/<component-id>.html`，展开内容，并从片段所在目录解析资源路径。片段可以嵌套，禁止循环引用。页面显式引入所需的组件 CSS。展开后的 HTML 元素 `id` 和交互 `data-action` 各自需要唯一。可将动作写在各自的按钮上，按钮内仅复用图标片段，参考[播放图标](../examples/sound-isle/components/play.html)。内联 SVG 的 `symbol` 也应使用唯一 ID，例如 `icon-filter`。
+
+### 参数与实例
+
+共享按钮片段可以声明参数，页面通过引用传入。示例中 `label` 必填，`variant` 默认使用 solid。
+
+```html
+<!-- components/button.html -->
+<button class="btn {{variant|solid}}" disabled="{{disabled|false}}" data-action="{{action|}}">
+  {{label}} <span aria-hidden="true">{{icon|}}</span>
+</button>
+
+<!-- 页面 -->
+<template data-component="button" data-action="retry" data-label="重试" data-icon="↻"></template>
+<template data-component="button" data-variant="outline" data-label="提交中" data-disabled="true"></template>
+```
+
+参数在解析后作为文本或属性值填入。可用于 class、id、title、alt、aria-*、部分 data-* 等，布尔属性只接受 true 或 false。空的动作参数会移除 data-action。禁止在脚本、样式、事件处理器、资源路径和组件路径里插值。嵌套时用 `data-label="{{title}}"` 显式转传。变体外观、尺寸和加载样式由共享 CSS 定义。
 
 ### 动效
 

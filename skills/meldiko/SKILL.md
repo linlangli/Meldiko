@@ -22,23 +22,23 @@ description: 用 Meldiko 从已有页面补建设计稿，或按需求创建、�
 ## 先定位，再增量修改
 
 - `project_inspect` 用 `query` 搜画板，或 `limit:5` 取简表，避免无参全量读。用 `text`、`role`、`target`（跳转目标）搜元素，加 `page` 限定画板。需要更多时把 next 传给 offset。单页依赖和交互用 `page + compact:true`，整页源码仅按需取。
-- 收到预览定位后核对项目。用 `selector` 加 `component`（优先）或 `page` 局部查，写入时在 `patches` 同级带上源码 `revision`。版本变化先重新定位。组件的 instance 仅标记出现位置，修改共享源会影响所有实例。
+- 收到预览定位后核对项目。用 `selector` 加 `component`（优先）或 `page` 局部查，写入时在 `patches` 同级带上源码 `revision`。版本变化先重新定位。只改组件实例时用 page 加 usage.selector 读引用，用 usage.revision 保护 page_update，修改引用的 data-* 参数。共享源改动影响所有实例。
 - `page_update` 一次提交同页多个改动，例如 `{"id":"home","patches":[{"selector":"#buy","text":"预订","style":{"color":"#5544db"}},{"find":"原价","replace":"参考价"}]}`。按序唯一匹配，支持 #id、.类、标签、[data-action=值]。text 只改纯文本，attrs 和 style 用键值对象，null 删除。混合内容用精确 find/replace。保留无关内容，更新绑定时同传 flow。
 - 相似页面用 `page_add` 传新 id 和源画板 `clone`，同目录复用源码和交互，再改差异。共享修改先用 `component` 或 `theme:true` 加 `compact:true,limit:3` 查 total 和 affected 样例，确认范围后用 `shared_update` 传 component 和 patches，或 `theme:{"--accent":"#5544db"}`。单页修改不影响共享源。
 
 ## 从零设计与改版
 
-新设计或明显改版时读[视觉设计](references/visual-design.md)，按目标选读[移动端](references/mobile-design.md)、[桌面应用](references/desktop-design.md)或[网站](references/web-design.md)。复杂流程再读[交互状态](references/interaction-design.md)。局部修改沿用现有风格。
+新设计或明显改版时读[视觉设计](references/visual-design.md)，按目标选读[移动端](references/mobile-design.md)、[桌面应用](references/desktop-design.md)或[网站](references/web-design.md)。复用组件变体、同页状态或跨页流程时读[交互状态](references/interaction-design.md)。局部修改沿用现有风格。
 
 已有设计用 `project_inspect` 传 `system:true`，按需加 `query` 搜变量名、类别或组件。先用真实长度的脱敏内容完成一两张代表画板，检查构图、文字层级和主要操作，再提取主题和组件扩展其他页面。起始页仅为示例，按产品调整。
 
-- `project_init` 用稳定英文短 ID、目标 width/height（默认 390×844）和首屏 html。用返回目录定位源码。每页完整 UTF-8 HTML，唯一 `<main data-page="画板ID">`，资源用本地路径。用 `shared_update` 的 component 和 create 新建片段，多页用 `<template data-component="组件ID"></template>` 引用。复用 tokens/theme.css。
+- `project_init` 用稳定英文短 ID、目标 width/height（默认 390×844）和首屏 html。用返回目录定位源码。每页完整 UTF-8 HTML，唯一 `<main data-page="画板ID">`，资源用本地路径。用 `shared_update` 的 component 和 create 新建片段，多页用 `<template data-component="组件ID"></template>` 引用。用 data-* 传组件参数，复用 tokens/theme.css。
 - 先建目标页再添加入口。每个 data-action 对应一个触发器，如 `flow:{"triggers":[{"element":"open","action":"go","target":"detail"}]}`。back 的 target 是直接打开时的回退页。triggers 和 related 数组整体替换。表单传值等细节按需查[规范](../../docs/HTML设计稿规范.md)。
 
 ## 设计稿交付
 
 写入已校验结构。只渲染可信项目。调用 `preview_open` 指定首屏 page，已自动检查视觉与规范，复用缓存。需要重拍动态内容用 refresh:true，要求打开时用 open:true。仅打包用 `project_export`，交付整个 dist。
 
-先看返回的 `audit`，复核本次改动的提示，修复后更新预览。需定位问题、比较原稿或检查窄屏时读[验收方法](references/design-review.md)。按需用 `screenshot_capture` 看代表页和异常，避免重复全量检查。实际试走关键路径。交付可点击的 url、entry 绝对路径、试用建议和未验证项。
+先看返回的 `audit`，复核本次改动的提示，修复后更新预览。需定位问题、比较原稿或检查窄屏时读[验收方法](references/design-review.md)。按需用 `screenshot_capture` 看代表页和异常，避免重复全量检查。流程用 project_validate 加 journeys:true，实际试走关键路径。预览、视觉检查和截图可指定 page、state、width、height。交付可点击的 url、entry 绝对路径、试用建议和未验证项。
 
 工作区错误或缺少某项 MCP 工具时，从本文件真实路径向上三级定位插件根目录，运行 `node "<根目录>/packages/cli/meldiko.mjs" --help`，命令加 `--json`，使用设计目录绝对路径。

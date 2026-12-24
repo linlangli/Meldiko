@@ -5,7 +5,10 @@ const name = z.string().trim().min(1)
 const size = z.number().int().positive()
 const group = z.object({ id, name, pages: z.array(id).nonempty() })
 const section = z.object({ id, name, groups: z.array(group).nonempty() })
+export const viewport = z.object({ width: size.max(8192), height: size.max(8192) })
 const page = z.object({
+  viewport: viewport.optional(),
+  layoutGroup: id.optional(),
   id,
   name,
   kind: z.enum(['image', 'html']),
@@ -25,7 +28,7 @@ export const manifest = z.object({
   schemaVersion: z.literal(1, { errorMap: () => ({ message: '只支持 schemaVersion 1' }) }),
   id,
   name,
-  viewport: z.object({ width: size.max(8192), height: size.max(8192) }),
+  viewport,
   tokens: name.optional(),
   icon: name.optional(),
   flows: name.optional(),
@@ -51,7 +54,18 @@ const hotspot = action.extend({
 })
 export const flow = z.object({
   related: z.array(id).default([]),
-  triggers: z.array(action.extend({ element: id })).default([]),
+  states: z.array(z.object({ id, name, retry: id.optional() }).strict()).optional(),
+  reads: z.array(id).optional(),
+  triggers: z
+    .array(
+      action.extend({
+        element: id,
+        action: z.enum(['go', 'back', 'state']),
+        state: id.optional(),
+        save: z.array(id).optional(),
+      }),
+    )
+    .default([]),
   hotspots: z.array(hotspot).default([]),
 })
 export const flowMap = z.record(id, flow)

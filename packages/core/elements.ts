@@ -1,3 +1,4 @@
+import { bindParameters } from './parameters.ts'
 import { createHash } from 'node:crypto'
 import { parse, parseFragment, type DefaultTreeAdapterTypes as DOM } from 'parse5'
 import { check, type ProjectFiles } from './files.ts'
@@ -12,6 +13,7 @@ export type ElementRef = {
   revision: string
   component?: string
   instance?: number
+  usage?: { selector: string; revision: string }
 }
 
 // Selectors always address the original source, before templates are expanded.
@@ -69,7 +71,7 @@ function sourceTree(files: ProjectFiles) {
   return function walk(page: Page, visit?: (ref: ElementRef, el: DOM.Element) => void) {
     const instances = new Map<string, number>()
     const stack = new Set<string>()
-    function expand(path: string, component?: string) {
+    function expand(path: string, component?: string, template?: DOM.Element, usage?: ElementRef['usage']) {
       check(!stack.has(path), path, '组件循环引用')
       stack.add(path)
       let entries = cache.get(path)
@@ -78,7 +80,8 @@ function sourceTree(files: ProjectFiles) {
         const options = { sourceCodeLocationInfo: true }
         const root = component ? parseFragment(source, options) : parse(source, options)
         entries = indexElements(root, source)
-        if (component) cache.set(path, entries)
+        if (template && source.includes('{{')) bindParameters(root, template, path)
+        else if (component) cache.set(path, entries)
       }
       let instance
       if (component) {
@@ -89,8 +92,14 @@ function sourceTree(files: ProjectFiles) {
         const child = attr(node, 'data-component')
         if (node.tagName === 'template' && child !== undefined) {
           check(id.safeParse(child).success, path, '无效组件 ID')
-          expand('components/' + child + '.html', child)
-        } else if (visit && selectable(node)) visit(component ? { ...ref, component, instance } : ref, node)
+          expand(
+            'components/' + child + '.html',
+            child,
+            node,
+            usage ?? { selector: ref.selector, revision: ref.revision },
+          )
+        } else if (visit && selectable(node))
+          visit(component ? { ...ref, component, instance, usage } : ref, node)
       }
       stack.delete(path)
     }
@@ -156,10 +165,15 @@ export function searchElements(
     if (page.kind !== 'html') continue
     const triggers = Object.hasOwn(flows, page.id) ? flows[page.id].triggers : []
     const actions = new Map(triggers.map((t) => [t.element, t]))
-    if (filter.target && ![...actions.values()].some((t) => t.target === filter.target)) continue
+    if (
+      filter.target &&
+      ![...actions.values()].some((t) => (t.action === 'state' ? page.id : t.target) === filter.target)
+    )
+      continue
     walk(page, (ref, node) => {
       const action = actions.get(attr(node, 'data-action') ?? '')
-      if (filter.target && action?.target !== filter.target) return
+      const destination = action?.action === 'state' ? page.id : action?.target
+      if (filter.target && destination !== filter.target) return
       const role = roleOf(node)
       if (filter.role && role !== filter.role.toLowerCase()) return
       const content = label(node, !!role || !!action)
@@ -169,7 +183,7 @@ export function searchElements(
       if (start === -1) return
       if (total++ < offset || matches.length >= limit) return
       const from = Math.max(0, start - 20)
-      matches.push({ page: page.id, ...ref, role, text: text.slice(from, from + 80), target: action?.target })
+      matches.push({ page: page.id, ...ref, role, text: text.slice(from, from + 80), target: destination })
     })
   }
   return { matches, total, ...(total > offset + limit ? { next: offset + limit } : {}) }

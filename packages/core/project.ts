@@ -20,11 +20,30 @@ function validateFlow(
   pages: Map<string, Page>,
   viewport: { width: number; height: number },
   file: string,
+  flows: Record<string, Flow>,
 ) {
   const where = `${file} · ${page.id}`
   unique(links.related, where + ' related')
   for (const target of links.related) check(pages.has(target), where, `关联画板不存在 ${target}`)
-  for (const { target, detail } of [...links.triggers, ...links.hotspots]) {
+  const states = links.states?.map((s) => s.id) ?? []
+  unique(states, where + ' states')
+  unique(links.reads ?? [], where + ' reads')
+  for (const t of links.triggers) {
+    unique(t.save ?? [], where + ' save')
+    if (t.action === 'state') {
+      check(states.includes(t.target) && !t.detail && !t.state, where, '本页状态无效 ' + t.target)
+    } else if (t.state) {
+      check(
+        t.action === 'go' && flows[t.target]?.states?.some((s) => s.id === t.state),
+        where,
+        '目标状态无效 ' + t.state,
+      )
+    }
+  }
+  for (const { target, detail } of [
+    ...links.triggers.filter((t) => t.action !== 'state'),
+    ...links.hotspots,
+  ]) {
     const dest = pages.get(target)
     check(dest, where, `跳转目标不存在 ${target}`)
     if (detail) check(Object.hasOwn(dest.details ?? {}, detail), where, `缺少明细 ${target}~${detail}`)
@@ -33,7 +52,11 @@ function validateFlow(
     check(!links.hotspots.length && !page.scroll, where, 'HTML 画板请使用 triggers 和原生滚动')
     return
   }
-  check(!links.triggers.length, where, '图片画板请使用 hotspots')
+  check(
+    !links.triggers.length && !states.length && !links.reads?.length && !page.viewport && !page.layoutGroup,
+    where,
+    '图片画板使用项目视口和 hotspots',
+  )
   if (page.scroll) check(page.scroll.top + page.scroll.bottom < viewport.height, where, '固定栏超出视口')
   for (const [
     index,
@@ -104,7 +127,7 @@ export function readProject(files: ProjectFiles) {
     files.read(project.tokens)
   }
   if (project.icon) image(project.icon)
-  const context = { files, project, byId, motionIds, motions: motions.items, image }
+  const context = { files, project, flows, byId, motionIds, motions: motions.items, image }
   for (const page of pages) {
     const key = page.id
     if (!Object.hasOwn(flows, key)) flows[key] = flow.parse({})
@@ -126,6 +149,7 @@ export function readProject(files: ProjectFiles) {
 }
 
 type BoardContext = {
+  flows: Record<string, Flow>
   files: ProjectFiles
   project: Project
   byId: Map<string, Page>
@@ -138,7 +162,7 @@ function readBoard(context: BoardContext, page: Page, links: Flow) {
   const { files, project, byId, motionIds, motions, image } = context
   const key = page.id
   const { viewport } = project
-  validateFlow(page, links, byId, viewport, project.flows ?? 'project.json')
+  validateFlow(page, links, byId, viewport, project.flows ?? 'project.json', context.flows)
   const refs = [page.cover, page.replay, page.download]
   for (const detail of Object.values(page.details ?? {})) refs.push(detail.src)
   for (const [variant, src] of Object.entries(page.variants ?? {})) {
@@ -169,6 +193,7 @@ export function inspectBoard(files: ProjectFiles, project: Project, page: Page) 
       files,
       project,
       motions,
+      flows,
       byId: new Map(project.pages.map((p) => [p.id, p])),
       motionIds: new Set(motions.map((m) => m.id)),
       image: (path) => files.read(path),
@@ -176,9 +201,55 @@ export function inspectBoard(files: ProjectFiles, project: Project, page: Page) 
     page,
     links,
   )
-  return { dependencies, flow: links }
+  return {
+    dependencies,
+    flow: links,
+    ...(page.viewport && { viewport: page.viewport }),
+    ...(page.layoutGroup && { layoutGroup: page.layoutGroup }),
+  }
 }
 
 export type Bundle = ReturnType<typeof loadProject>
 
 export { injectHead } from './html.ts'
+
+// Follow declared actions only. Related links and the reviewer's page/state
+// selectors do not count as an entry in the simulated product.
+export function checkJourneys(bundle: Bundle, start: Page, limit = 8, offset = 0) {
+  const { project, flows, documents } = bundle.data
+  const first = (id: string) => flows[id].states?.[0]?.id ?? ''
+  const graph = new Map<string, string[]>()
+  for (const page of project.pages) {
+    const f = flows[page.id]
+    const states = f.states?.map((s) => s.id) ?? []
+    for (const state of states.length ? states : ['']) {
+      const next: string[] = []
+      for (const action of f.triggers) {
+        if (!documents[page.id].visibleActions[action.element].includes(state)) continue
+        if (action.action === 'state') next.push(page.id + '~' + action.target)
+        else next.push(action.target + '~' + (action.state ?? first(action.target)))
+      }
+      for (const hot of f.hotspots) next.push(hot.target + '~' + first(hot.target))
+      graph.set(page.id + '~' + state, next)
+    }
+  }
+  const seen = new Set([start.id + '~' + first(start.id)])
+  for (const key of seen) for (const dest of graph.get(key) ?? []) seen.add(dest)
+  const issues = []
+  for (const [key, links] of graph) {
+    const [page, state] = key.split('~')
+    const rule = !seen.has(key) ? 'unreachable' : links.every((link) => link === key) ? 'no-exit' : undefined
+    if (rule) issues.push({ page, ...(state && { state }), rule })
+    const retry = flows[page].states?.find((s) => s.id === state)?.retry
+    if (retry && !documents[page].visibleActions[retry]?.includes(state))
+      issues.push({ page, state, rule: 'missing-retry', element: retry })
+  }
+  return {
+    start: start.id,
+    nodes: graph.size,
+    reachable: seen.size,
+    total: issues.length,
+    issues: issues.slice(offset, offset + limit),
+    ...(offset + limit < issues.length && { next: offset + limit }),
+  }
+}

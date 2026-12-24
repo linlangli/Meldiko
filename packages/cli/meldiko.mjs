@@ -6,16 +6,16 @@ import { failure, importCommand, operations, projectRoot } from '@meldiko/tools'
 
 const help = `Meldiko · HTML 设计稿
   meldiko import [目录] --id 画板ID --from 页面.html [--root 站点根目录] [--name 页面名称] [--width 宽 --height 高]
-  meldiko init [目录] [--id 项目ID] [--name 名称] [--width 390 --height 844] [--page home --page-name 首页]
+  meldiko init [目录] [--id 项目ID] [--name 名称] [--width 390 --height 844] [--page home --page-name 首页] [--flow JSON] [--layout-group ID]
   meldiko inspect [目录] [--compact] [--query 名称] [--page ID | --component ID | --theme] [--selector 选择器]
   meldiko inspect [目录] --system [--query 变量或组件] [--limit 数量] [--offset 偏移]
   meldiko inspect [目录] [--page ID] [--text 文案] [--role 角色] [--target 目标画板] [--limit 数量] [--offset 偏移]
   meldiko shared [目录] --component ID --create 片段.html | --component ID --patches JSON [--revision 版本] | --theme JSON
-  meldiko page add [目录] --id 画板ID [--name 名称] [--html 页面.html | --clone 源ID] [--flow 交互.json]
-  meldiko page update [目录] --id 画板ID [--name 名称] [--note 说明] [--html 页面.html | --patches JSON [--revision 版本]] [--flow 交互.json]
-  meldiko validate [目录] [--page ID] [--visual [--width 宽 --height 高] [--reference 对照图.png]] [--limit 数量] [--offset 偏移]
-  meldiko preview [目录] [--page 画板ID | --section 分类或分组ID] [--open] [--refresh]
-  meldiko screenshot [目录] --page 画板ID [--output 相对路径.png] [--width 宽 --height 高] [--scale 1|2|3] [--clip JSON]
+  meldiko page add [目录] --id 画板ID [--name 名称] [--html 页面.html | --clone 源ID] [--flow 交互.json] [--viewport JSON] [--layout-group ID]
+  meldiko page update [目录] --id 画板ID [--name 名称] [--note 说明] [--html 页面.html | --patches JSON [--revision 版本]] [--flow 交互.json] [--viewport JSON] [--layout-group ID]
+  meldiko validate [目录] [--page ID] [--journeys] [--visual [--state ID] [--width 宽 --height 高] [--reference 对照图.png]] [--limit 数量] [--offset 偏移]
+  meldiko preview [目录] [--page 画板ID | --section 分类或分组ID] [--state ID] [--width 宽 --height 高] [--open] [--refresh]
+  meldiko screenshot [目录] --page 画板ID [--output 相对路径.png] [--width 宽 --height 高] [--scale 1|2|3] [--clip JSON] [--state ID]
   meldiko export [目录] [--refresh]
 
 所有命令均支持 --json，目录默认为项目根目录下的 meldiko/。
@@ -56,6 +56,9 @@ const strings = [
   'output',
   'reference',
   'clip',
+  'state',
+  'layout-group',
+  'viewport',
 ]
 function parse() {
   const { values, positionals } = parseArgs({
@@ -63,6 +66,7 @@ function parse() {
     options: {
       ...Object.fromEntries(strings.map((key) => [key, { type: 'string' }])),
       compact: { type: 'boolean' },
+      journeys: { type: 'boolean' },
       visual: { type: 'boolean' },
       system: { type: 'boolean' },
       refresh: { type: 'boolean' },
@@ -82,10 +86,11 @@ function parse() {
     if (flag === 'json') continue
     const key = flag.replace(/-([a-z])/g, (_, c) => c.toUpperCase())
     if (!Object.hasOwn(op.schema.shape, key)) throw new Error(`${command} 不支持 --${flag}`)
-    if (['width', 'height', 'scale', 'limit', 'offset'].includes(key)) input[key] = Number(value)
+    if ((key === 'layoutGroup' || key === 'viewport') && value === 'null') input[key] = null
+    else if (['width', 'height', 'scale', 'limit', 'offset'].includes(key)) input[key] = Number(value)
     else if (
       typeof value === 'string' &&
-      ['html', 'create', 'flow', 'patches', 'theme', 'clip'].includes(key)
+      ['html', 'create', 'flow', 'patches', 'theme', 'clip', 'viewport'].includes(key)
     ) {
       const markup = key === 'html' || key === 'create'
       const inline = value.trimStart().startsWith(markup ? '<' : key === 'patches' ? '[' : '{')
@@ -112,6 +117,23 @@ function report(result) {
   }
   if (result.thumbnails)
     console.log(`缩略图 · 生成 ${result.thumbnails.rendered} 张，复用 ${result.thumbnails.reused} 张`)
+  if (result.journeys) {
+    const { start, nodes, reachable, issues, total, next } = result.journeys
+    console.log(
+      '流程检查 · 从 ' + start + ' 可到达 ' + reachable + ' / ' + nodes + ' 个页面状态，' + total + ' 条提示',
+    )
+    for (const i of issues)
+      console.log(
+        '  ' +
+          [i.page, i.state].filter(Boolean).join(' · ') +
+          (i.rule === 'unreachable'
+            ? ' 缺少可达入口'
+            : i.rule === 'missing-retry'
+              ? ' 缺少可用的重试操作 ' + i.element
+              : ' 无后续跳转'),
+      )
+    if (next) console.log('  更多流程提示请用 --offset ' + next + ' 查看')
+  }
   if (result.audit) {
     const { checked, skipped, visual, consistency, issues, next, comparison } = result.audit
     if (checked !== undefined)
