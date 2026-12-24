@@ -110,6 +110,21 @@ node packages/cli/meldiko.mjs evaluate --json
 
 跨目录[评测](../skills/meldiko/references/benchmark.md)只在本地 CLI 执行。用 `evaluate runs.json --report review.html --json` 检查已有设计稿。不会启动外部模型。样式建议、可测问题、人工偏好和消耗分开统计。
 
+## 视觉方向、素材和截图
+
+以下命令均在源码仓库执行，支持 `--json`。
+
+```sh
+node packages/cli/meldiko.mjs inspect --guide "摄影作品集" --style
+node packages/cli/meldiko.mjs inspect examples/ridge-line --asset valley.svg
+node packages/cli/meldiko.mjs validate examples/ridge-line --page booking --state offline --width 360 --height 640 --aesthetic
+```
+
+- `project_inspect` 用 guide 和 `style:true` 取单个场景的构图、配色、字体和本地参考链接。可在建稿前使用。场景 ID 见[视觉方向](../skills/meldiko/references/art-direction.md)。
+- `project_inspect` 单独传 `asset`，输入设计目录内相对路径。支持不超过 12 MB 的 PNG、JPEG、WebP、SVG、AVIF。通过离线浏览器解码，提取最多 5 个代表色，并按九宫格寻找可试排文字的区域。放字结果为 null 时需自行选位。请在实际裁切后复核。
+- `project_validate` 指定 HTML 画板并传 `aesthetic:true`。包含 review，无需重复调用。截图取色和首屏审稿建议位于 `audit.aesthetic`，独立于原有问题统计与 polish 写入条件。复杂背景仅抽样部分可见文字行，跳过部分特殊混合、阴影或透明效果。动态画面和局部纹理可能影响结果。
+- 以上三种 MCP 请求均可加 `thumbnail:true` 按需附一张小图，图像仅在 MCP 的图片内容中返回。CLI 输出仍为文字和结构化数据。以上操作均不写入设计文件。
+
 ## 从已有 HTML 导入
 
 在业务项目根目录运行插件自带的 CLI。读取站点源文件的 `import` 仅在本地 CLI 提供，MCP 仍只访问设计目录。假设站点根目录为 `web/`，可按下面的命令补建两页。

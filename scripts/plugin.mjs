@@ -37,6 +37,7 @@ export function payload() {
       'skills/meldiko/SKILL.md',
       'skills/meldiko/references/*.md',
       'skills/meldiko/knowledge/*.json',
+      'skills/meldiko/atlas/{index.html,atlas.js,atlas.css,samples.css,studies.cjs,delta.jpg,valley.svg}',
       'skills/meldiko/agents/openai.yaml',
       'skills/meldiko/assets/meldiko.{svg,png}',
       'scripts/setup-runtime.mjs',

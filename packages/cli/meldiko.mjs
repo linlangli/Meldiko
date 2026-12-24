@@ -7,16 +7,17 @@ import { failure, importCommand, operations, projectRoot } from '@meldiko/tools'
 const help = `Meldiko · HTML 设计稿
   meldiko import [目录] --id 画板ID --from 页面.html [--root 站点根目录] [--name 页面名称] [--width 宽 --height 高]
   meldiko init [目录] [--id 项目ID] [--name 名称] [--width 390 --height 844] [--page home --page-name 首页] [--flow JSON] [--layout-group ID]
+  meldiko inspect [目录] --asset 图片相对路径
   meldiko inspect [目录] --memory [--compact]
   meldiko shared [目录] --memory JSON [--revision 版本]
-  meldiko inspect [目录] --guide 关键词 [--examples] [--directions 2|3] [--mode operate|read|experience|persuade] [--limit 数量]
+  meldiko inspect [目录] --guide 关键词 [--style] [--examples] [--directions 2|3] [--mode operate|read|experience|persuade] [--limit 数量]
   meldiko inspect [目录] [--compact] [--query 名称] [--page ID | --component ID | --theme] [--selector 选择器]
   meldiko inspect [目录] --system [--query 变量或组件] [--limit 数量] [--offset 偏移]
   meldiko inspect [目录] [--page ID] [--text 文案] [--role 角色] [--target 目标画板] [--limit 数量] [--offset 偏移]
   meldiko shared [目录] --component ID --create 片段.html | --component ID --patches JSON [--revision 版本] | --theme JSON
   meldiko page add [目录] --id 画板ID [--name 名称] [--html 页面.html | --clone 源ID] [--flow 交互.json] [--viewport JSON] [--layout-group ID]
   meldiko page update [目录] --id 画板ID [--name 名称] [--note 说明] [--polish JSON] [--html 页面.html | --patches JSON [--revision 版本]] [--flow 交互.json] [--viewport JSON] [--layout-group ID]
-  meldiko validate [目录] [--page ID] [--journeys] [--review [--primary 动作ID]] [--visual [--state ID] [--width 宽 --height 高] [--reference 对照图.png]] [--limit 数量] [--offset 偏移]
+  meldiko validate [目录] [--page ID] [--journeys] [--review | --aesthetic] [--primary 动作ID] [--visual [--state ID] [--width 宽 --height 高] [--reference 对照图.png]] [--limit 数量] [--offset 偏移]
   meldiko preview [目录] [--page 画板ID [--compare 另一画板ID] | --section 分类或分组ID] [--state ID] [--width 宽 --height 高] [--open] [--refresh]
   meldiko screenshot [目录] --page 画板ID [--output 相对路径.png] [--width 宽 --height 高] [--scale 1|2|3] [--clip JSON] [--state ID]
   meldiko export [目录] [--refresh]
@@ -53,6 +54,7 @@ const strings = [
   'polish',
   'primary',
   'guide',
+  'asset',
   'directions',
   'compare',
   'mode',
@@ -77,6 +79,8 @@ function parse() {
       ...Object.fromEntries(strings.map((key) => [key, { type: 'string' }])),
       compact: { type: 'boolean' },
       review: { type: 'boolean' },
+      aesthetic: { type: 'boolean' },
+      style: { type: 'boolean' },
       journeys: { type: 'boolean' },
       visual: { type: 'boolean' },
       system: { type: 'boolean' },
@@ -153,6 +157,19 @@ function report(result) {
     if (checked !== undefined)
       console.log(`视觉检查 · ${checked} 张 HTML，跳过 ${skipped} 张图片，${visual} 条提示`)
     if (result.audit.metrics) console.log('首屏测量', result.audit.metrics)
+    if (result.audit.aesthetic) {
+      const { palette, fontSizes, mostDetail, suggestions } = result.audit.aesthetic
+      console.log(
+        '首屏色彩',
+        palette.join(' '),
+        '· 字号',
+        fontSizes.join(' / '),
+        '· 纹理最密处',
+        mostDetail ?? '无明显差异',
+      )
+      for (const i of suggestions)
+        console.log('  ' + [i.component, i.selector, i.message].filter(Boolean).join('  '))
+    }
     if (comparison) console.log('原稿差异 · ' + comparison.percent + '%', comparison.bounds ?? '')
     console.log('设计一致性 · ' + consistency + ' 条建议')
     for (const item of issues) {

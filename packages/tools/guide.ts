@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 
 const modes = {
   operate: '操作页先确认当前对象、状态和下一步。核对最短完成路径与失败后如何恢复。',
@@ -8,6 +9,30 @@ const modes = {
 }
 export const modeKeys = ['operate', 'read', 'experience', 'persuade'] as const
 type Mode = (typeof modeKeys)[number]
+type Study = {
+  title: string
+  category: string
+  focus: string
+  composition: string
+  mobile: string
+  material: string
+  palette: Record<'paper' | 'ink' | 'muted' | 'accent' | 'onAccent', string>
+  type: {
+    title: string
+    body: string
+    sizes: [number, number, number]
+    leading: number
+    mobileTitle?: number
+  }
+}
+const require = createRequire(import.meta.url)
+function study(profile?: Profile) {
+  const url = new URL('../../skills/meldiko/atlas/index.html', import.meta.url)
+  if (!profile) return { url: url.href, hint: '请指定产品场景，或打开参考页浏览。' }
+  const catalog: Record<string, Study> = require('../../skills/meldiko/atlas/studies.cjs')
+  url.hash = profile.id
+  return { id: profile.id, url: url.href, ...catalog[profile.id] }
+}
 type Profile = {
   id: string
   name: string
@@ -63,13 +88,16 @@ export function designGuide(
   examples = false,
   directions?: number,
   preferences?: Record<string, string>,
+  style = false,
 ) {
   const profiles = rank(data<Profile[]>('profiles'), query)
-  const profile = mode ? profiles.find((p) => p.mode === mode) : profiles[0]
+  const explicit = style ? data<Profile[]>('profiles').find((p) => p.id === query.toLowerCase()) : undefined
+  const profile = mode ? [explicit, ...profiles].find((p) => p?.mode === mode) : (explicit ?? profiles[0])
   const purpose = mode ?? profile?.mode
   const rules = rank(data<Rule[]>('rules'), query).slice(0, Math.min(5, limit))
   return {
     ok: true,
+    ...(style && { style: study(profile) }),
     ...(purpose && { mode: purpose, direction: modes[purpose] }),
     ...(directions &&
       (purpose

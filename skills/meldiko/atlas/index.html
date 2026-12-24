@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src 'self' file:; style-src 'self' 'unsafe-inline'; script-src 'self'; base-uri 'none'"
+    />
+    <title>Meldiko · 视觉参考</title>
+    <link rel="icon" href="../assets/meldiko.svg" />
+    <link rel="stylesheet" href="atlas.css" />
+    <link rel="stylesheet" href="samples.css" />
+  </head>
+  <body>
+    <header class="top">
+      <img src="../assets/meldiko.svg" width="30" height="30" alt="" /><strong>Meldiko</strong
+      ><span>视觉参考</span
+      ><select aria-label="选择场景" id="chooser"></select>
+    </header>
+    <div class="layout">
+      <nav id="categories" aria-label="产品场景"></nav>
+      <main>
+        <div class="heading">
+          <h1 id="name"></h1>
+          <div class="switch">
+            <button id="wide" aria-pressed="true">宽屏</button
+            ><button id="narrow" aria-pressed="false">手机</button>
+          </div>
+        </div>
+        <div id="stage">
+          <div id="sizer"><div id="canvas" inert></div></div>
+        </div>
+        <div class="legend"><span id="credit"></span><span id="dimensions"></span></div>
+        <div class="notes">
+          <div>
+            <h2>阅读顺序</h2>
+            <p id="composition"></p>
+          </div>
+          <div>
+            <h2>素材选择</h2>
+            <p id="material"></p>
+          </div>
+        </div>
+      </main>
+      <aside>
+        <section>
+          <h2 id="focusTitle">首屏焦点</h2>
+          <p id="focus"></p>
+        </section>
+        <section>
+          <h2>配色 <small id="copy-status" role="status">点击色块复制</small></h2>
+          <div id="palette"></div>
+        </section>
+        <section>
+          <h2>文字层级 <small>字号 / px</small></h2>
+          <div id="fonts"></div>
+        </section>
+      </aside>
+    </div>
+    <template id="portfolio">
+      <div class="journal">
+        <div class="row"><b class="wordmark">Terra / 形迹</b><small>地表档案　　图录 01</small></div>
+        <div class="jbody">
+          <div class="jcopy">
+            <small>01　 /　 12</small>
+            <h3>Lena<br />Delta</h3>
+            <b>勒拿河三角洲</b><small>2000.07.27　 · 　Landsat 7</small>
+          </div>
+          <div class="photo"><img src="delta.jpg" alt="蜿蜒水道在绿洲中汇聚的假彩色卫星影像" /></div>
+        </div>
+        <div class="row foot"><small>LANDSCAPE SERIES</small><small>NASA / USGS　　 ↗</small></div>
+      </div>
+    </template>
+    <template id="workspace">
+      <div class="work">
+        <div class="rail">
+          <b>◒　漫游</b><small>最近的任务</small>
+          <p>订单筛选</p>
+          <p>整理退款流程</p>
+          <p>统一地址格式</p>
+        </div>
+        <div class="thread">
+          <div class="row"><small>商店　/　结算</small><small>本地草稿</small></div>
+          <h3>修正订单筛选</h3>
+          <p>已将日期范围调整为包含结束日，并补充了跨月用例。</p>
+          <div class="diff">
+            <div class="row"><b>待确认的变更</b><small>2 个文件</small></div>
+            <div class="row"><code>order-filter.ts</code><code>+12　−4</code></div>
+            <div class="row"><code>orders.test.ts</code><code>+18　−0</code></div>
+          </div>
+          <div class="row"><small>已通过 16 项测试</small><b class="cta">应用变更</b></div>
+          <div class="message">继续调整… <b>↑</b></div>
+        </div>
+      </div>
+    </template>
+    <template id="ledger">
+      <div class="ledger">
+        <div class="row"><b>簿记　/　生活账本</b><small>十二月　⌄</small></div>
+        <div class="amount">
+          <small>本月累计支出</small>
+          <h3>¥ 6,240.80</h3>
+          <b>比上月少支出 8.2%</b>
+        </div>
+        <div class="entries">
+          <div class="row"><b>周三　12.16</b><small>支出　106.00</small></div>
+          <div class="row">
+            <span>桥下咖啡<small>餐饮</small></span
+            ><b>−26.00</b>
+          </div>
+          <div class="row">
+            <span>地铁卡充值<small>交通</small></span
+            ><b>−80.00</b>
+          </div>
+          <div class="row"><b>周二　12.15</b><small>支出　1,459.90</small></div>
+          <div class="row">
+            <span>云杉书店<small>阅读</small></span
+            ><b>−159.90</b>
+          </div>
+          <div class="row">
+            <span>公寓租金<small>居住</small></span
+            ><b>−1,300.00</b>
+          </div>
+        </div>
+      </div>
+    </template>
+    <template id="booking">
+      <div class="ticket">
+        <div class="row"><b>山行铁路</b><small>01 核对行程　/　02 支付</small></div>
+        <div class="stub">
+          <div class="hill"><img alt="穿过山谷的列车" src="valley.svg" /></div>
+          <div class="details">
+            <div class="row"><b>SL 027</b><small>10 月 17 日 · 周六</small></div>
+            <h3 class="row">松林<span>⟶</span>湖畔</h3>
+            <div class="row"><b>09:30</b><small>45 分钟</small><b>10:15</b></div>
+            <div class="row fare"><span>观景车厢</span><span>成人 × 2</span></div>
+            <div class="row"><strong>¥ 240</strong><b class="cta">确认行程　→</b></div>
+          </div>
+        </div>
+      </div>
+    </template>
+    <template id="admin">
+      <div class="admin">
+        <div class="row"><b>经纬 / 仓储</b><small>华东仓　　12 月 24 日</small></div>
+        <h3>延迟发货</h3>
+        <div class="figures">
+          <span>待处理<strong>24 单</strong></span
+          ><span>超时 24 小时<strong>7 单</strong></span
+          ><span>涉及仓库<strong>3 个</strong></span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>订单号</th>
+              <th>所在仓库</th>
+              <th>延迟时间</th>
+              <th>处理状态</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>#10278</td>
+              <td>一号仓</td>
+              <td>32 小时</td>
+              <td>●　待分配</td>
+            </tr>
+            <tr>
+              <td>#10275</td>
+              <td>三号仓</td>
+              <td>28 小时</td>
+              <td>●　待分配</td>
+            </tr>
+            <tr>
+              <td>#10264</td>
+              <td>一号仓</td>
+              <td>26 小时</td>
+              <td>○　已催件</td>
+            </tr>
+            <tr>
+              <td>#10261</td>
+              <td>二号仓</td>
+              <td>25 小时</td>
+              <td>○　已催件</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </template>
+    <template id="social">
+      <div class="social">
+        <div class="row"><b>邻里来信</b><small>植物交换　/　08</small></div>
+        <h3>谁想领养一株薄荷？</h3>
+        <section>
+          <b><i>余</i>余夏</b>
+          <p>
+            窗台上的薄荷又长高了，今天分了三盆。周日下午在巷口的书店见，记得带个袋子。<small
+              >今天 09:26</small
+            >
+          </p>
+        </section>
+        <section>
+          <b><i>禾</i>小禾</b>
+          <p>
+            <em>回复余夏　「周日下午」</em>可以留一盆吗？我带迷迭香来交换。<small
+              >今天 10:02　 · 　回复</small
+            >
+          </p>
+        </section>
+      </div>
+    </template>
+    <template id="reading">
+      <div class="essay">
+        <div class="row"><b>行间　/　随笔</b><small>第七辑　　海边的日常</small></div>
+        <article>
+          <small>文　/　林乔<br />六月二十日</small>
+          <div>
+            <h3>潮落之后</h3>
+            <p>天刚亮，海水退到了礁石背后，露出一条窄窄的路。外婆把竹篓递给我，说，要趁风还没起来。</p>
+            <p>
+              我沿着她的脚印走。浅滩上散着一层细盐，石缝里积了一夜的月光。小螃蟹从我们脚边跑过，躲进一只翻过来的贝壳里。
+            </p>
+          </div>
+          <small>01<br />退潮时的礁石路，只短暂出现。</small>
+        </article>
+      </div>
+    </template>
+    <template id="desktop">
+      <div class="studio">
+        <div class="row"><b>片刻　/　峡谷来信</b><small>编辑　　混音　　导出</small></div>
+        <div class="monitor">
+          <div class="tracklist">
+            <small>本地素材</small>
+            <p>▣　山谷远景</p>
+            <p>▥　车窗特写</p>
+            <p>♫　环境声</p>
+          </div>
+          <img alt="山间铁道预览" src="valley.svg" />
+        </div>
+        <div class="row"><code>00:00:08:14</code><b>Ⅱ</b><small>00:00:32:00</small></div>
+        <div class="timeline">
+          <div>01　山谷远景</div>
+          <div>02　车窗特写</div>
+          <div>环境声</div>
+        </div>
+      </div>
+    </template>
+    <template id="utility">
+      <div class="clock">
+        <div class="row"><b>间歇</b><small>第 2 轮　 /　 4</small></div>
+        <div class="ring">
+          <small>读完第三章</small>
+          <h3>18:24</h3>
+          <small>专注中</small>
+        </div>
+        <div class="mid"><span>结束</span><b class="cta">Ⅱ　暂停</b><span>＋1 分钟</span></div>
+      </div>
+    </template>
+    <template id="brand">
+      <div class="foundry">
+        <div class="row"><b>折页字社</b><small>字库　　授权　　关于</small></div>
+        <div class="poster">
+          <div>
+            <small>新字发布　/　NO. 07</small>
+            <h3>风骨明朝</h3>
+            <p>给长篇阅读的细线与重心。</p>
+            <b class="cta">在线试字　↗</b>
+          </div>
+          <div class="glyph">永</div>
+        </div>
+        <div class="row"><small>简体中文 / LATIN</small><small>二〇二六</small></div>
+      </div>
+    </template>
+    <template id="shop">
+      <div class="wares">
+        <div class="row"><b>日用　/　器</b><small>餐桌　　购物袋 (0)</small></div>
+        <div class="product">
+          <div class="still">
+            <div class="handle"></div>
+            <div class="cup"></div>
+          </div>
+          <div class="order">
+            <small>陶器系列　03</small>
+            <h3>晨雾马克杯</h3>
+            <p>细砂陶土　·　手工施釉</p>
+            <div class="option">燕麦白　 /　 320 mL</div>
+            <div class="row"><strong>¥ 148</strong><b class="cta">加入购物袋</b></div>
+          </div>
+        </div>
+      </div>
+    </template>
+    <script src="studies.cjs"></script>
+    <script src="atlas.js"></script>
+  </body>
+</html>

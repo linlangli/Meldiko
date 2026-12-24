@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, join, parse, sep } from 'node:path'
+import { basename, dirname, join, parse, sep, extname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { z } from 'zod'
@@ -44,7 +44,7 @@ import {
   ProjectFiles,
   type Bundle,
 } from '@meldiko/core'
-import { exportWithStats, screenshot, validateDesign } from '@meldiko/viewer'
+import { exportWithStats, screenshot, validateDesign, sampleAsset, launchBrowser } from '@meldiko/viewer'
 
 // Without a client-supplied workspace, prefer the enclosing repository over nested packages.
 export function projectRoot(cwd = process.cwd()) {
@@ -133,7 +133,11 @@ const shared = project.extend({
   revision,
   theme: z.record(z.string().nullable()).optional(),
 })
+const thumbnail = z.boolean().optional().describe('按需附一张小图供视觉模型查看')
 const inspect = project.extend({
+  style: z.boolean().optional().describe('配合 guide 取单份样稿、字体与色板'),
+  asset: name.optional().describe('单独分析设计目录内的本地图片，返回取色与放字建议'),
+  thumbnail,
   memory: z.boolean().optional().describe('读取产品、设计记忆与 revision'),
   directions: z.number().int().min(2).max(3).optional().describe('配合 guide 给出 2–3 种构图方案'),
   examples: z.boolean().optional(),
@@ -154,6 +158,8 @@ const inspect = project.extend({
 })
 const viewOptions = { state: id.optional().describe('指定 HTML 画板状态'), width: size, height: size }
 const validate = project.extend({
+  aesthetic: z.boolean().optional().describe('截图取色并检查首屏排版和裁切，包含 review'),
+  thumbnail,
   review: z.boolean().optional().describe('评审指定 HTML 画板的首屏与操作，包含视觉检查'),
   primary: id.optional().describe('首屏应可见的 data-action，配合 review'),
   journeys: z.boolean().optional().describe('从 page 或首张画板检查流程入口和出口'),
@@ -215,7 +221,44 @@ function findPage({ pages }: Project, key: string) {
   return found
 }
 
-function inspectProject(args: z.output<typeof inspect>) {
+async function inspectImage(directory: string, file: string, thumbnail?: boolean) {
+  const mime = new Map([
+    ['.png', 'image/png'],
+    ['.jpg', 'image/jpeg'],
+    ['.jpeg', 'image/jpeg'],
+    ['.webp', 'image/webp'],
+    ['.svg', 'image/svg+xml'],
+    ['.avif', 'image/avif'],
+  ]).get(extname(file).toLowerCase())
+  if (!mime) throw new Error('asset 支持 PNG、JPEG、WebP、SVG 或 AVIF')
+  const files = new ProjectFiles(directory)
+  const stat = lstatSync(outputPath(files.root, file))
+  if (stat.size > 12 * 1024 * 1024) throw new Error('asset 图片不能超过 12 MB')
+  const { sample, preview } = await sampleAsset(files.read(file), mime, thumbnail)
+  return {
+    ok: true,
+    asset: { ...sample, ...(mime === 'image/svg+xml' && { vector: true }) },
+    ...(preview && { thumbnail: preview }),
+  }
+}
+
+// Only the bundled catalog URL can reach this renderer, never a project-supplied URL.
+async function samplePreview(url: string) {
+  const browser = await launchBrowser()
+  try {
+    const tab = await browser.newPage({
+      offline: true,
+      viewport: { width: 1440, height: 900 },
+      deviceScaleFactor: 0.75,
+    })
+    await tab.goto(url)
+    return (await tab.locator('#canvas').screenshot({ timeout: 5000 })).toString('base64')
+  } finally {
+    await browser.close()
+  }
+}
+
+async function inspectProject(args: z.output<typeof inspect>) {
   const {
     directory,
     page,
@@ -230,6 +273,12 @@ function inspectProject(args: z.output<typeof inspect>) {
     limit,
     offset = 0,
   } = args
+  if (args.asset) {
+    if (Object.keys(args).some((k) => !['directory', 'asset', 'thumbnail'].includes(k)))
+      throw new Error('asset 仅支持 thumbnail')
+    return inspectImage(directory, args.asset, args.thumbnail)
+  }
+  if (args.thumbnail && !args.style) throw new Error('thumbnail 需要 style 或 asset')
   if (args.memory) {
     if (Object.keys(args).some((k) => !['directory', 'memory', 'compact'].includes(k)))
       throw new Error('memory 仅支持 compact')
@@ -238,18 +287,33 @@ function inspectProject(args: z.output<typeof inspect>) {
   if (args.guide) {
     if (
       Object.keys(args).some(
-        (k) => !['directory', 'guide', 'mode', 'limit', 'examples', 'directions'].includes(k),
+        (k) =>
+          !['directory', 'guide', 'mode', 'limit', 'examples', 'directions', 'style', 'thumbnail'].includes(
+            k,
+          ),
       )
     )
-      throw new Error('guide 仅支持 mode、limit、examples 和 directions')
+      throw new Error('guide 仅支持 mode、limit、examples、directions、style 和 thumbnail')
     const memory = existsSync(join(directory, 'project.json')) ? readMemory(directory, true) : undefined
+    const guide = designGuide(
+      args.guide,
+      args.mode,
+      limit,
+      args.examples,
+      args.directions,
+      memory?.preferences,
+      args.style,
+    )
     return {
-      ...designGuide(args.guide, args.mode, limit, args.examples, args.directions, memory?.preferences),
+      ...guide,
+      ...(args.thumbnail &&
+        guide.style &&
+        'id' in guide.style && { thumbnail: await samplePreview(guide.style.url) }),
       ...(memory && (memory.product || memory.design || memory.preferences) && { memory }),
     }
   }
-  if (args.mode || args.examples || args.directions)
-    throw new Error('mode、examples 和 directions 需要 guide')
+  if (args.mode || args.examples || args.directions || args.style)
+    throw new Error('mode、examples、directions 和 style 需要 guide')
   const search = Boolean(text || role || target)
   const paged = limit !== undefined || args.offset !== undefined
   if ([page, component, theme].filter(Boolean).length > 1) throw new Error('page、component、theme 互斥')
@@ -560,6 +624,8 @@ export const operations = {
     '检查结构与一致性。visual 检查视觉布局，review 评审指定画板。',
     validate,
     async ({ directory, page, reference, journeys, ...options }) => {
+      if (options.thumbnail && !options.aesthetic) throw new Error('thumbnail 需要 aesthetic')
+      if (options.aesthetic) options.review = true
       if (options.primary && !options.review) throw new Error('primary 需要 review')
       if (options.review) options.visual = true
       if (options.state && (!page || !options.visual)) throw new Error('状态检查需要 page 和 visual')

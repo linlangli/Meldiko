@@ -21,6 +21,7 @@ import {
   type Finding,
 } from '@meldiko/core'
 import { measureDesign, type ReviewChecks } from './review.ts'
+import { inspectComposition, sampleImage } from './appearance.ts'
 import { inspectLayout, locateFindings, comparePixels, auditSummary, validHit, type Hit } from './audit.ts'
 
 const staticDir = fileURLToPath(new URL('./static/', import.meta.url))
@@ -66,6 +67,20 @@ export async function launchBrowser() {
   }
 }
 
+export async function sampleAsset(bytes: Buffer, mime: string, thumbnail = false) {
+  const browser = await launchBrowser()
+  try {
+    const host = await browser.newPage({ offline: true })
+    return await host.evaluate(sampleImage, {
+      source: 'data:' + mime + ';base64,' + bytes.toString('base64'),
+      asset: true,
+      thumbnail,
+    })
+  } finally {
+    await browser.close()
+  }
+}
+
 // Execute page scripts in the same kind of sandbox as the reader, never in the host.
 async function capture(
   browser: Browser,
@@ -75,7 +90,7 @@ async function capture(
   mode: 'screenshot' | 'audit' | 'thumbnail',
   reference?: Buffer,
   clip?: Finding['clip'],
-  review?: { action: string | null; checks?: ReviewChecks },
+  review?: { action: string | null; checks?: ReviewChecks; aesthetic?: boolean; thumbnail?: boolean },
 ) {
   const tab = await browser.newPage({
     viewport,
@@ -105,7 +120,7 @@ async function capture(
       else await Promise.allSettled(images)
     }, mode === 'screenshot')
     const png =
-      mode === 'audit' && !reference
+      mode === 'audit' && !reference && !review?.aesthetic
         ? undefined
         : await tab.screenshot({ type: 'png', animations: 'disabled', caret: 'hide', clip })
     const hits = mode === 'screenshot' ? [] : await frame.locator('body').evaluate(inspectLayout)
@@ -118,7 +133,26 @@ async function capture(
         : undefined
     if (errors.length) throw new Error(errors.join('\n'))
     const evaluation = review && (await frame.locator('body').evaluate(measureDesign, review))
-    return { png, hits, diff, review: evaluation }
+    let appearance
+    if (review?.aesthetic && png) {
+      const { overlays, notes, ...type } = await frame.locator('body').evaluate(inspectComposition)
+      const background = overlays.length
+        ? await tab.screenshot({
+            type: 'png',
+            animations: 'disabled',
+            caret: 'hide',
+            style: '* { -webkit-text-fill-color:transparent !important; text-shadow:none !important }',
+          })
+        : undefined
+      const { sample, preview, overlayNote } = await tab.evaluate(sampleImage, {
+        source: 'data:image/png;base64,' + png.toString('base64'),
+        thumbnail: review.thumbnail,
+        overlays,
+        backdrop: background && 'data:image/png;base64,' + background.toString('base64'),
+      })
+      appearance = { sample, preview, ...type, notes: overlayNote ? [overlayNote, ...notes] : notes }
+    }
+    return { png, hits, diff, review: evaluation, appearance }
   } finally {
     await tab.close()
   }
@@ -173,6 +207,8 @@ export async function validateDesign(
     page?: Page
     state?: string
     review?: boolean
+    aesthetic?: boolean
+    thumbnail?: boolean
     primary?: string
     checks?: ReviewChecks
     evidence?: boolean
@@ -213,7 +249,7 @@ export async function validateDesign(
   }
   const visual: Finding[] = []
   let browser: Browser | undefined, player: Buffer | undefined
-  let metrics, evidence: Buffer | undefined
+  let metrics, aesthetic, thumbnail, evidence: Buffer | undefined
   let checked = 0,
     comparison
   try {
@@ -224,7 +260,7 @@ export async function validateDesign(
       browser ??= await launchBrowser()
       const states = bundle.data.flows[page.id].states
       const initial = options.state ? states?.find((s) => s.id === options.state) : states?.[0]
-      const { hits, diff, review, png } = await capture(
+      const { hits, diff, review, png, appearance } = await capture(
         browser,
         size(page),
         board(bundle, page.id, player, options.state),
@@ -233,10 +269,20 @@ export async function validateDesign(
         reference,
         undefined,
         options.review
-          ? { action: options.primary ?? initial?.retry ?? null, checks: options.checks }
+          ? {
+              action: options.primary ?? initial?.retry ?? null,
+              checks: options.checks,
+              aesthetic: options.aesthetic,
+              thumbnail: options.thumbnail,
+            }
           : undefined,
       )
       if (options.evidence) evidence = png
+      if (appearance) {
+        const { sample, notes, preview, ...type } = appearance
+        aesthetic = { ...sample, ...type, suggestions: locateFindings(page.id, doc.refs, notes) }
+        thumbnail = preview
+      }
       if (review) {
         metrics = review.metrics
         visual.push(...locateFindings(page.id, doc.refs, review.hits))
@@ -254,8 +300,10 @@ export async function validateDesign(
   }
   return {
     ...(evidence && { evidence }),
+    ...(thumbnail && { thumbnail }),
     audit: {
       ...auditSummary(visual, system.issues, checked, pages.length - checked, offset, limit),
+      ...(aesthetic && { aesthetic }),
       ...(metrics && { metrics }),
       ...(mixed ? { mixedViewports: true } : { viewport }),
       ...(options.state && { state: options.state }),
