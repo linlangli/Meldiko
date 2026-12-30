@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { failure, operations, projectRoot } from '@meldiko/tools'
+import manifest from './package.json' with { type: 'json' }
 
 const { values } = parseArgs({
   options: { root: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
@@ -58,7 +59,7 @@ async function directory(value) {
   return target
 }
 
-const server = new McpServer({ name: 'meldiko', version: '0.1.0' })
+const server = new McpServer({ name: 'meldiko', version: manifest.version })
 for (const [name, op] of Object.entries(operations)) {
   server.registerTool(
     name,

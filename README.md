@@ -8,15 +8,15 @@
 
 ## 一条命令安装 Agent 插件
 
-准备好 Node.js 22.18 或更高版本、npm 和一个 Agent 客户端。拿到 `meldiko-0.1.0.tgz` 后，在安装包所在目录运行以下命令。
+准备好 Node.js 22.18 或更高版本、npm 和一个 Agent 客户端。通过 npm 安装或更新。
 
 ```sh
-npx -y file:./meldiko-0.1.0.tgz install
+npx -y meldiko@latest install
 ```
 
 从 [GitHub](https://github.com/linlangli/Meldiko) 克隆仓库后，在仓库根目录运行 `npm run setup`，macOS 也可双击 [install.command](install.command)。**首次安装和以后更新用同一条命令**，安装器会先拉取官方 `main` 的最新代码，再安装插件。仅安装本地源码可用 `npm run setup -- --no-update`。
 
-给其他人分发时，用 `npm run pack:plugin` 生成 `dist/meldiko-0.1.0.tgz`，只需发送这一个文件。独立安装包和没有 Git 记录的源码压缩包使用自带版本。
+给其他人分发时，用 `npm run pack:plugin` 生成 `dist/meldiko-0.1.1.tgz`，只需发送这一个文件。独立安装包和没有 Git 记录的源码压缩包使用自带版本。
 
 安装器按 Codex、Claude Code、Gemini CLI 的顺序选择首个检测到的客户端，未检测到时默认 Codex。可在安装命令末尾加 `--client claude` 或 `--client all` 指定目标。它会将 Skill、MCP、CLI、Viewer 和运行依赖一起装到 `~/.meldiko`，检查截图浏览器，必要时下载 Chromium。首次安装通常需要联网。配置完成后可移走安装包和源码仓库。
 

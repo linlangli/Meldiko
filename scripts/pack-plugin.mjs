@@ -15,9 +15,13 @@ try {
     engines,
     type: 'module',
     description: 'Meldiko Agent 插件 · 本地生成可交互的 HTML 设计稿并离线预览',
+    repository: { type: 'git', url: 'git+https://github.com/linlangli/Meldiko.git' },
+    homepage: 'https://github.com/linlangli/Meldiko#readme',
+    keywords: ['mcp', 'agent-skills', 'ui-design', 'html-prototype', 'codex', 'claude-code', 'gemini-cli'],
     bin: { meldiko: 'scripts/setup.mjs' },
   }
   writeFileSync(join(stage, 'package.json'), JSON.stringify(manifest, null, 2))
+  copyFileSync(join(import.meta.dirname, 'npm-readme.md'), join(stage, 'README.md'))
   mkdirSync(join(stage, 'scripts'))
   for (const file of ['setup.mjs', 'plugin.mjs', 'setup-output.mjs'])
     copyFileSync(join(import.meta.dirname, file), join(stage, 'scripts', file))

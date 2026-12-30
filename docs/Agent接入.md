@@ -4,17 +4,17 @@
 
 ## 安装 Meldiko Agent 插件
 
-准备 Node.js 22.18 或更高版本、npm 和一个支持的客户端。将安装包放在任意目录，在该目录执行一次命令。
+准备 Node.js 22.18 或更高版本、npm 和一个支持的客户端。用以下命令从 npm 安装或更新。
 
 ```sh
-npx -y file:./meldiko-0.1.0.tgz install
+npx -y meldiko@latest install
 ```
 
 默认按 Codex、Claude Code、Gemini CLI 的顺序选择首个检测到的客户端，未检测到时使用 Codex。以下命令分别展示只查看计划和指定多个客户端的用法。
 
 ```sh
-npx -y file:./meldiko-0.1.0.tgz install --client all --dry-run
-npx -y file:./meldiko-0.1.0.tgz install --client codex,claude --root "$HOME/设计项目"
+npx -y meldiko@latest install --client all --dry-run
+npx -y meldiko@latest install --client codex,claude --root "$HOME/设计项目"
 ```
 
 `--client` 接受 `codex`、`claude`、`gemini`、用逗号分隔的组合或 `all`。`--dry-run` 只显示路径和计划，不修改客户端和插件目录。安装时默认显示四步进度，用户目录简写为 `~`。加上 `--verbose` 或 `-v` 可查看完整路径、备份文件名和详细安装日志。
@@ -44,7 +44,7 @@ MCP 优先使用客户端提供的工作区根目录，多工作区请传对应�
 
 需要快进但工作区有改动、本地提交领先或分叉、分支或远程不匹配、拉取失败时，自动更新会停止，原插件仍可使用。处理提示后可重新运行。开发调试或只想安装本地版本时，可运行 `./install.command --no-update` 或 `npm run setup -- --no-update`。跳过 Git 更新后，安装依赖和截图浏览器仍可能需要联网。
 
-维护者运行 `npm run pack:plugin` 即可生成 `dist/meldiko-0.1.0.tgz`，版本号来自 `packages/mcp/package.json`。安装包包含插件入口、运行源码、依赖锁文件、Viewer 静态资源、Skill 和设计规范。安装后无需保留安装包、npx 缓存或仓库。该包可直接分发，使用以上命令无需发布到 npm。
+维护者运行 `npm run pack:plugin` 即可生成 `dist/meldiko-0.1.1.tgz`，版本号来自 `packages/mcp/package.json`。安装包包含插件入口、运行源码、依赖锁文件、Viewer 静态资源、Skill 和设计规范。安装后无需保留安装包、npx 缓存或仓库。该包也可直接分发，收到后用 `npx -y file:./meldiko-0.1.1.tgz install` 安装。
 
 ### 安装位置和维护
 
