@@ -44,12 +44,15 @@ const action = z.object({
   detail: id.optional(),
 })
 const hotspot = action.extend({
-  rect: z.tuple([
-    z.number().nonnegative(),
-    z.number().nonnegative(),
-    z.number().positive(),
-    z.number().positive(),
-  ]),
+  // Some MCP clients drop an entire tool when JSON Schema items is a tuple array.
+  rect: z
+    .array(z.number().nonnegative())
+    .length(4)
+    .refine(
+      (rect): rect is [number, number, number, number] => rect[2] > 0 && rect[3] > 0,
+      '热点宽高必须大于 0',
+    )
+    .describe('[x, y, width, height]，宽高必须大于 0'),
   region: z.enum(['top', 'content', 'bottom']).optional(),
 })
 export const flow = z.object({

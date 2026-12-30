@@ -52,6 +52,13 @@ async function connect(t, root) {
   t.after(() => client.close())
   const { tools } = await client.listTools()
   assert.deepEqual(tools.map((v) => v.name).sort(), Object.keys(operations).sort())
+  for (const { name, inputSchema } of tools) {
+    if (!['project_init', 'page_add', 'page_update'].includes(name)) continue
+    const rect = inputSchema.properties.flow.properties.hotspots.items.properties.rect
+    assert.equal(rect.items.type, 'number', name)
+    assert.equal(rect.minItems, 4)
+    assert.equal(rect.maxItems, 4)
+  }
   async function call(name, args, fail = false) {
     const res = await client.callTool({ name, arguments: args })
     assert.equal(Boolean(res.isError), fail, res.content[0].text)
@@ -65,6 +72,23 @@ const home = '<!doctype html><main data-page="home"><button data-action="open">�
 const detail = '<!doctype html><main data-page="route"><button data-action="return">返回游记</button></main>'
 const outbound = { related: ['route'], triggers: [{ action: 'go', element: 'open', target: 'route' }] }
 const inbound = { triggers: [{ action: 'back', element: 'return', target: 'home' }] }
+
+test('board tool schema keeps rectangle validation with homogeneous JSON Schema items', () => {
+  const valid = (rect) =>
+    operations.page_add.schema.safeParse({
+      id: 'detail',
+      flow: { hotspots: [{ action: 'go', target: 'home', rect }] },
+    }).success
+  assert.ok(valid([0, 0, 40, 20]))
+  for (const invalid of [
+    [1, 2, 3],
+    [0, 0, 1, 2, 3],
+    [-1, 0, 1, 2],
+    [0, 0, 0, 2],
+    [0, 0, 2, 0],
+  ])
+    assert.equal(valid(invalid), false)
+})
 
 test('CLI and stdio MCP can exchange projects, update HTML and flows, and deliver offline', async (t) => {
   const { root, cli } = workspace(t)

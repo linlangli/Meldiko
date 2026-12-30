@@ -26,6 +26,7 @@ description: 用 Meldiko 创建、补建或修改可点击的 HTML 设计稿，�
 - `project_inspect` 用 `query` 搜画板，或 `limit:5` 取简表，避免无参全量读。用 `text`、`role`、`target`（跳转目标）搜元素，加 `page` 限定画板。需要更多时把 next 传给 offset。单页依赖和交互用 `page + compact:true`，整页源码仅按需取。
 - 收到预览定位后核对项目。用 `selector` 加 `component`（优先）或 `page` 局部查，写入时在 `patches` 同级带上源码 `revision`。版本变化先重新定位。只改组件实例时用 page 加 usage.selector 读引用，用 usage.revision 保护 page_update，修改引用的 data-* 参数。共享源改动影响所有实例。
 - `page_update` 一次提交同页多个改动，例如 `{"id":"home","patches":[{"selector":"#buy","text":"预订","style":{"color":"#5544db"}},{"find":"原价","replace":"参考价"}]}`。按序唯一匹配，支持 #id、.类、标签、[data-action=值]。text 只改纯文本，attrs 和 style 用键值对象，null 删除。混合内容用精确 find/replace。保留无关内容，更新绑定时同传 flow。
+- 新增画板用 `page_add` 传 id、name，可选 html、flow。若客户端未列出该工具，按文末路径直接运行 `node "<根目录>/packages/cli/meldiko.mjs" page add "<设计目录>" --id detail --name 详情 --json`，按需加 `--html -` 从标准输入传 HTML，或加 `--clone home`。不要重新初始化已有项目。
 - 相似页面用 `page_add` 传新 id 和源画板 `clone`，同目录复用源码和交互，再改差异。共享修改先用 `component` 或 `theme:true` 加 `compact:true,limit:3` 查 total 和 affected 样例，确认范围后用 `shared_update` 传 component 和 patches，或 `theme:{"--accent":"#5544db"}`。单页修改不影响共享源。
 
 ## 从零设计与改版
